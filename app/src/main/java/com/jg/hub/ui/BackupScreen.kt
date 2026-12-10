@@ -147,7 +147,7 @@ fun BackupScreen(database: HubDatabase, onBack: () -> Unit) {
                         scope.launch {
                             busy = true
                             status = runCatching {
-                                withContext(Dispatchers.IO) { restoreBackup(database, json) }
+                                withContext(Dispatchers.IO) { restoreBackup(context, database, json) }
                                 "Copia restaurada correctamente."
                             }.getOrElse { "No se pudo restaurar: ${it.message ?: "archivo no válido"}" }
                             busy = false
@@ -160,6 +160,7 @@ fun BackupScreen(database: HubDatabase, onBack: () -> Unit) {
             }
         )
     }
+    releaseAttachmentPermissionsIfUnused(context, database, previousAttachments.map { it.uri })
 }
 
 private suspend fun buildBackup(database: HubDatabase): String = database.withTransaction {
@@ -240,7 +241,8 @@ private fun readBackupText(input: InputStream): String {
     return output.toString(Charsets.UTF_8.name())
 }
 
-private suspend fun restoreBackup(database: HubDatabase, rawJson: String) {
+private suspend fun restoreBackup(context: android.content.Context, database: HubDatabase, rawJson: String) {
+    val previousAttachments = database.projectAttachmentDao().getAllOnce()
     val root = JSONObject(rawJson)
     BackupValidator.validate(root)
 
@@ -254,6 +256,7 @@ private suspend fun restoreBackup(database: HubDatabase, rawJson: String) {
         database.taskDao().deleteAll()
         database.foundIssueDao().deleteAll()
         database.technicalRecordDao().deleteAll()
+        database.projectAttachmentDao().deleteAll()
         database.projectNoteDao().deleteAll()
         database.projectDao().deleteAll()
 
