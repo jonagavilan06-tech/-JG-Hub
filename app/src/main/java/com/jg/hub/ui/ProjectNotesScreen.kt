@@ -215,12 +215,7 @@ fun ProjectNotesScreen(database: HubDatabase, onBack: () -> Unit) {
                                 TextButton(onClick = {
                                     scope.launch {
                                         database.projectAttachmentDao().deleteById(attachment.id)
-                                        runCatching {
-                                            context.contentResolver.releasePersistableUriPermission(
-                                                Uri.parse(attachment.uri),
-                                                Intent.FLAG_GRANT_READ_URI_PERMISSION
-                                            )
-                                        }
+                                        releaseAttachmentPermissionsIfUnused(context, database, listOf(attachment.uri))
                                     }
                                 }) { Text("Quitar") }
                             }
@@ -251,7 +246,15 @@ fun ProjectNotesScreen(database: HubDatabase, onBack: () -> Unit) {
             text = { Text("Se eliminará ${note.title} y sus referencias a archivos adjuntos. Los archivos originales no se borrarán del teléfono.") },
             confirmButton = {
                 TextButton(onClick = {
-                    scope.launch { database.projectNoteDao().deleteById(note.id) }
+                    scope.launch {
+                        val removedAttachments = database.projectAttachmentDao().getForNote(note.id)
+                        database.projectNoteDao().deleteById(note.id)
+                        releaseAttachmentPermissionsIfUnused(
+                            context,
+                            database,
+                            removedAttachments.map { it.uri }
+                        )
+                    }
                     if (editingId == note.id) {
                         editingId = null
                         title = ""
