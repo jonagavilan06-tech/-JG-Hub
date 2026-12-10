@@ -23,6 +23,8 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +41,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -50,19 +53,40 @@ private enum class HubScreen { HOME, APK, TV, HISTORY, PROMPTS, TRACKER }
 
 @Composable
 fun JGHubApp(database: HubDatabase) {
+    val context = LocalContext.current
+    val preferences = remember {
+        context.getSharedPreferences("jg_hub_preferences", android.content.Context.MODE_PRIVATE)
+    }
+    var darkTheme by remember { mutableStateOf(preferences.getBoolean("dark_theme", true)) }
     var currentScreen by remember { mutableStateOf(HubScreen.HOME) }
-    when (currentScreen) {
-        HubScreen.APK -> ApkAnalyzerScreen { currentScreen = HubScreen.HOME }
-        HubScreen.TV -> TvToolsScreen { currentScreen = HubScreen.HOME }
-        HubScreen.HISTORY -> TechnicalHistoryScreen(database) { currentScreen = HubScreen.HOME }
-        HubScreen.PROMPTS -> PromptBuilderScreen { currentScreen = HubScreen.HOME }
-        HubScreen.TRACKER -> TaskIssueScreen(database) { currentScreen = HubScreen.HOME }
-        HubScreen.HOME -> HomeScreen(database) { currentScreen = it }
+
+    MaterialTheme(colorScheme = if (darkTheme) darkColorScheme() else lightColorScheme()) {
+        when (currentScreen) {
+            HubScreen.APK -> ApkAnalyzerScreen { currentScreen = HubScreen.HOME }
+            HubScreen.TV -> TvToolsScreen { currentScreen = HubScreen.HOME }
+            HubScreen.HISTORY -> TechnicalHistoryScreen(database) { currentScreen = HubScreen.HOME }
+            HubScreen.PROMPTS -> PromptBuilderScreen { currentScreen = HubScreen.HOME }
+            HubScreen.TRACKER -> TaskIssueScreen(database) { currentScreen = HubScreen.HOME }
+            HubScreen.HOME -> HomeScreen(
+                database = database,
+                darkTheme = darkTheme,
+                onToggleTheme = {
+                    darkTheme = !darkTheme
+                    preferences.edit().putBoolean("dark_theme", darkTheme).apply()
+                },
+                onOpen = { currentScreen = it }
+            )
+        }
     }
 }
 
 @Composable
-private fun HomeScreen(database: HubDatabase, onOpen: (HubScreen) -> Unit) {
+private fun HomeScreen(
+    database: HubDatabase,
+    darkTheme: Boolean,
+    onToggleTheme: () -> Unit,
+    onOpen: (HubScreen) -> Unit
+) {
     val projects by database.projectDao().observeAll().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var showAddProject by remember { mutableStateOf(false) }
@@ -81,8 +105,15 @@ private fun HomeScreen(database: HubDatabase, onOpen: (HubScreen) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
-                Text("JG HUB", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text("CENTRO DE CONTROL PERSONAL", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column {
+                        Text("JG HUB", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        Text("CENTRO DE CONTROL PERSONAL", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    }
+                    TextButton(onClick = onToggleTheme) {
+                        Text(if (darkTheme) "Modo claro" else "Modo oscuro")
+                    }
+                }
                 Spacer(Modifier.height(18.dp))
                 Text("Herramientas", style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(8.dp))
