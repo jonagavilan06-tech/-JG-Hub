@@ -93,6 +93,7 @@ private fun HomeScreen(
     onToggleTheme: () -> Unit,
     onOpen: (HubScreen) -> Unit
 ) {
+    val context = LocalContext.current
     val projects by database.projectDao().observeAll().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var showAddProject by remember { mutableStateOf(false) }
@@ -185,6 +186,7 @@ private fun HomeScreen(
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch {
+                        val removedAttachments = database.projectAttachmentDao().getForProject(project.id)
                         database.withTransaction {
                             database.taskDao().deleteByProjectId(project.id)
                             database.foundIssueDao().deleteByProjectId(project.id)
@@ -192,6 +194,11 @@ private fun HomeScreen(
                             database.projectNoteDao().deleteByProjectId(project.id)
                             database.projectDao().deleteById(project.id)
                         }
+                        releaseAttachmentPermissionsIfUnused(
+                            context,
+                            database,
+                            removedAttachments.map { it.uri }
+                        )
                         deletingProject = null
                     }
                 }) { Text("Eliminar todo") }
