@@ -17,8 +17,8 @@ android {
         applicationId = "com.jg.hub"
         minSdk = 24
         targetSdk = 35
-        versionCode = 24
-        versionName = "0.8.7"
+        versionCode = 26
+        versionName = "0.8.9"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

@@ -270,6 +270,9 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
     var dexStructureReport by remember { mutableStateOf<com.jg.hub.core.ApkDexStructureReport?>(null) }
     var dexStructureStatus by remember { mutableStateOf("El análisis estructural todavía no se ha ejecutado.") }
     var dexStructureLoading by remember { mutableStateOf(false) }
+    var universalAssessment by remember { mutableStateOf<com.jg.hub.core.ApkUniversalAssessment?>(null) }
+    var universalAssessmentStatus by remember { mutableStateOf("La evaluación universal todavía no se ha ejecutado.") }
+    var universalAssessmentLoading by remember { mutableStateOf(false) }
     val workspacePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
@@ -444,6 +447,68 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
                         Text(if (dexStructureLoading) "Analizando estructura DEX…" else "Analizar estructura DEX")
                     }
                     Text(dexStructureStatus, style = MaterialTheme.typography.bodySmall)
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                universalAssessmentLoading = true
+                                universalAssessment = null
+                                universalAssessmentStatus = "Comprobando estructura, módulos, DEX, bibliotecas y requisitos de reconstrucción…"
+                                val result = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        com.jg.hub.core.ApkUniversalModificationPlanner.assess(
+                                            apkFile = File(prepared.workspacePath, "original.apk"),
+                                            workspace = prepared,
+                                            dexReport = dexStructureReport,
+                                            targetApi = selectedAndroidApi,
+                                            deviceAbis = if (selectedDevice.startsWith("TV")) {
+                                                listOf("armeabi-v7a")
+                                            } else {
+                                                android.os.Build.SUPPORTED_ABIS.toList()
+                                            }
+                                        )
+                                    }
+                                }
+                                result.onSuccess {
+                                    universalAssessment = it
+                                    universalAssessmentStatus = "Evaluación universal completada. El APK original permanece intacto."
+                                }.onFailure {
+                                    universalAssessmentStatus = "No se pudo completar la evaluación: ${it.message ?: "error desconocido"}"
+                                }
+                                universalAssessmentLoading = false
+                            }
+                        },
+                        enabled = !universalAssessmentLoading,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (universalAssessmentLoading) "Evaluando APK…" else "Evaluación universal de edición")
+                    }
+                    Text(universalAssessmentStatus, style = MaterialTheme.typography.bodySmall)
+                    universalAssessment?.let { assessment ->
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text("Informe universal de modificación", style = MaterialTheme.typography.titleMedium)
+                                Text(if (assessment.inspectionComplete) "Inspección estructural completada" else "Inspección incompleta o con bloqueos")
+                                Text("Entradas ZIP: ${assessment.entryCount} · DEX: ${assessment.dexCount}")
+                                Text("SHA-256 original: ${assessment.apkSha256}", style = MaterialTheme.typography.bodySmall)
+                                assessment.checks.forEach { check ->
+                                    Text("${check.title}: ${check.status}", style = MaterialTheme.typography.titleSmall)
+                                    Text(check.detail, style = MaterialTheme.typography.bodySmall)
+                                }
+                                if (assessment.blockers.isNotEmpty()) {
+                                    Text("Bloqueos", style = MaterialTheme.typography.titleSmall)
+                                    assessment.blockers.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+                                }
+                                if (assessment.warnings.isNotEmpty()) {
+                                    Text("Limitaciones y advertencias", style = MaterialTheme.typography.titleSmall)
+                                    assessment.warnings.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+                                }
+                                Text(
+                                    "El motor acepta APK convencionales de distintas aplicaciones, pero no puede garantizar que toda app sea modificable. Esta evaluación no aplica parches: primero identifica los límites reales del paquete. Cualquier cambio requiere una nueva firma.",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                    }
                     dexStructureReport?.let { dex ->
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
