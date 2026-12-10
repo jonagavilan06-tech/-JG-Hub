@@ -32,6 +32,8 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import com.jg.hub.core.AdbCommandBuilder
+import com.jg.hub.core.ApkCompatibility
 import com.jg.hub.data.HubDatabase
 import com.jg.hub.data.TechnicalRecordEntity
 import com.jg.hub.data.TaskEntity
@@ -147,6 +149,7 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
     var report by remember { mutableStateOf<ApkReport?>(null) }
     var status by remember { mutableStateOf("Selecciona un archivo APK para analizarlo localmente.") }
     var loading by remember { mutableStateOf(false) }
+    var selectedDevice by remember { mutableStateOf("TV TOKYO (Android 7)") }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -221,6 +224,15 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
     ) {
         ToolHeader("Analizador APK", onBack)
         Text("El análisis se realiza en el dispositivo. No instala ni ejecuta el APK.")
+        Text("Comparar compatibilidad con:")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { selectedDevice = "TV TOKYO (Android 7)" }) {
+                Text(if (selectedDevice.startsWith("TV")) "✓ TV TOKYO" else "TV TOKYO")
+            }
+            TextButton(onClick = { selectedDevice = "Redmi 12C (Android 14)" }) {
+                Text(if (selectedDevice.startsWith("Redmi")) "✓ Redmi 12C" else "Redmi 12C")
+            }
+        }
         Button(
             onClick = { picker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) },
             enabled = !loading,
@@ -234,22 +246,26 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
                     Text("Paquete: ${apk.packageName}")
                     Text("Versión: ${apk.versionName} (código ${apk.versionCode})")
                     Text("SDK mínimo: ${apk.minSdk} · SDK objetivo: ${apk.targetSdk}")
+                    val isTv = selectedDevice.startsWith("TV")
+                    val compatibility = ApkCompatibility.evaluate(
+                        minSdk = apk.minSdk,
+                        nativeAbis = apk.architectures,
+                        deviceApi = if (isTv) 24 else 34,
+                        supportedAbis = if (isTv) listOf("armeabi-v7a") else listOf("arm64-v8a", "armeabi-v7a")
+                    )
+                    Text("Dispositivo evaluado: $selectedDevice", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                     Text(
-                        "Android 7 (API 24): " + when {
-                            apk.minSdk < 0 -> "No verificable"
-                            apk.minSdk > 24 -> "INCOMPATIBLE: requiere API ${apk.minSdk}"
-                            else -> "Compatible por minSdk"
+                        when (compatibility.compatible) {
+                            true -> "Resultado parcial: compatible por SDK y ABI"
+                            false -> "Resultado: incompatible por SDK o ABI"
+                            null -> "Resultado: no verificable completamente"
                         }
                     )
-                    Text(
-                        "Android 14 (API 34): " + when {
-                            apk.minSdk < 0 -> "No verificable"
-                            apk.minSdk > 34 -> "INCOMPATIBLE: requiere API ${apk.minSdk}"
-                            else -> "Compatible por minSdk"
-                        }
-                    )
-                    Text("Arquitecturas nativas: ${apk.architectures.ifEmpty { listOf("Sin bibliotecas nativas detectadas") }.joinToString()}")
+                    Text(compatibility.sdkMessage)
+                    Text(compatibility.abiMessage)
+                    Text("Arquitecturas nativas detectadas: ${apk.architectures.ifEmpty { listOf("Ninguna") }.joinToString()}")
                     Text("SHA-256 del certificado: ${apk.certificateSha256}")
+                    Text("Nota: esto no garantiza que la app funcione; no comprueba dependencias, servicios ni restricciones del fabricante.")
                 }
             }
             Text("Permisos solicitados (${apk.permissions.size})", style = MaterialTheme.typography.titleMedium)
