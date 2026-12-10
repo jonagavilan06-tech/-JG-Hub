@@ -42,7 +42,7 @@ import org.json.JSONObject
 fun BackupScreen(database: HubDatabase, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var status by remember { mutableStateOf("Las copias incluyen proyectos, notas, tareas, problemas e historial técnico.") }
+    var status by remember { mutableStateOf("Las copias incluyen proyectos, notas, tareas, problemas e historial técnico. Los archivos adjuntos no se incluyen.") }
     var busy by remember { mutableStateOf(false) }
     var pendingRestoreJson by remember { mutableStateOf<String?>(null) }
 
@@ -94,11 +94,11 @@ fun BackupScreen(database: HubDatabase, onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         ToolHeader("Copias de seguridad", onBack)
-        Text("Exporta los datos locales a un archivo JSON o restaura una copia anterior.")
+        Text("Exporta los datos locales a un archivo JSON o restaura una copia anterior. Los archivos adjuntos permanecen en el teléfono y no se copian al JSON.")
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Exportar", style = MaterialTheme.typography.titleMedium)
-                Text("Guarda proyectos, notas, tareas, problemas e historial técnico en el almacenamiento que elijas.")
+                Text("Guarda proyectos, notas, tareas, problemas e historial técnico en el almacenamiento que elijas. No incluye los archivos adjuntos ni copia sus archivos originales.")
                 Button(
                     enabled = !busy,
                     onClick = { exportPicker.launch("jg-hub-backup.json") },
