@@ -62,3 +62,23 @@ object AdbCommandBuilder {
         return clean.takeIf { packagePattern.matches(it) }
     }
 }
+
+object ApkAbiParser {
+    private val supportedAbis = setOf(
+        "armeabi",
+        "armeabi-v7a",
+        "arm64-v8a",
+        "x86",
+        "x86_64",
+        "mips",
+        "mips64",
+        "riscv64"
+    )
+    private val nativeLibraryPath = Regex("^lib/([^/]+)/[^/]+\\.so$")
+
+    fun parse(entryNames: Iterable<String>): Set<String> =
+        entryNames.mapNotNull { entry ->
+            val match = nativeLibraryPath.matchEntire(entry) ?: return@mapNotNull null
+            match.groupValues[1].takeIf { it in supportedAbis }
+        }.toSet()
+}

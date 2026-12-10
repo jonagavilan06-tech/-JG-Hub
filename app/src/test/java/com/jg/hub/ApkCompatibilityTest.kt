@@ -122,4 +122,31 @@ class ApkCompatibilityTest {
         assertTrue(PackageInventoryParser.parse("  ").isEmpty())
     }
 
+    @Test
+    fun apkAbiParserOnlyAcceptsKnownAbiNativeLibraryFiles() {
+        val entries = listOf(
+            "lib/armeabi-v7a/libexample.so",
+            "lib/arm64-v8a/libexample.so",
+            "lib/x86_64/libother.so",
+            "lib/armeabi-v7a/README.txt",
+            "lib/unknown-abi/libfake.so",
+            "lib/x86/nested/libnested.so",
+            "assets/lib/arm64-v8a/libnot-native.so"
+        )
+
+        assertEquals(
+            setOf("armeabi-v7a", "arm64-v8a", "x86_64"),
+            com.jg.hub.core.ApkAbiParser.parse(entries)
+        )
+    }
+
+    @Test
+    fun apkAbiParserReturnsEmptySetWhenNoNativeLibrariesExist() {
+        assertTrue(
+            com.jg.hub.core.ApkAbiParser.parse(
+                listOf("AndroidManifest.xml", "lib/armeabi-v7a/readme.txt")
+            ).isEmpty()
+        )
+    }
+
 }

@@ -2,7 +2,7 @@
 
 Centro de control personal para Android, desarrollado con Kotlin, Jetpack Compose y Room.
 
-## Versión 0.4.9 — funciones implementadas
+## Versión 0.5.0 — funciones implementadas
 
 - Panel principal con alta, edición y eliminación de proyectos, y apertura de enlaces web HTTP/HTTPS desde cada tarjeta.
 - Precarga de proyectos personales solo durante la inicialización inicial. Después de eliminar todos los proyectos o restaurar una copia vacía, la aplicación respeta la lista vacía y no vuelve a insertar ejemplos.
@@ -11,7 +11,7 @@ Centro de control personal para Android, desarrollado con Kotlin, Jetpack Compos
 - Notas/documentos de texto locales vinculables a proyectos, con edición y eliminación.
 - Archivos adjuntos a notas mediante el selector del sistema, con permiso persistente de lectura, apertura externa, limpieza del permiso al quitar la última referencia y liberación de permisos si falla el guardado de la referencia en la base de datos. Al eliminar notas/proyectos o restaurar copias también se liberan permisos no utilizados; los archivos originales nunca se borran.
 - Historial técnico con dispositivo, proyecto, comando, resultado, interpretación, conclusión y clasificación de evidencia.
-- Analizador local de APK: nombre, paquete, versión, SDK mínimo/objetivo, permisos, arquitecturas nativas y huella SHA-256 del certificado cuando Android la expone.
+- Analizador local de APK: nombre, paquete, versión, SDK mínimo/objetivo, permisos, arquitecturas nativas detectadas únicamente a partir de bibliotecas `.so` en carpetas ABI reconocidas y huella SHA-256 del certificado cuando Android la expone.
 - Evaluación preliminar de SDK y ABI para TV TOKYO (Android 7/API 24/armeabi-v7a) y Redmi 12C (Android 14/API 34/arm64-v8a y armeabi-v7a).
 - Generador de comandos ADB para Termux con validación de IPv4, puerto y nombre de paquete.
 - Generador de prompts técnicos a partir de la información que introduce el usuario.

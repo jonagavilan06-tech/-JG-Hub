@@ -286,16 +286,13 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
                         appInfo?.publicSourceDir = apkFile.absolutePath
                         val label = appInfo?.loadLabel(context.packageManager)?.toString()
                             ?: packageInfo.packageName
-                        val architectures = mutableSetOf<String>()
-                        ZipFile(apkFile).use { zip ->
+                        val architectures = ZipFile(apkFile).use { zip ->
                             val entries = zip.entries()
+                            val names = mutableListOf<String>()
                             while (entries.hasMoreElements()) {
-                                val name = entries.nextElement().name
-                                if (name.startsWith("lib/")) {
-                                    val abi = name.removePrefix("lib/").substringBefore('/')
-                                    if (abi.isNotBlank() && abi != name) architectures.add(abi)
-                                }
+                                names.add(entries.nextElement().name)
                             }
+                            com.jg.hub.core.ApkAbiParser.parse(names)
                         }
                         val signatureBytes = if (android.os.Build.VERSION.SDK_INT >= 28) {
                             packageInfo.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
