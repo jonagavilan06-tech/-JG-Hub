@@ -3,6 +3,7 @@ package com.jg.hub
 import com.jg.hub.core.AdbCommandBuilder
 import com.jg.hub.core.ApkCompatibility
 import com.jg.hub.core.ApkFileSafety
+import com.jg.hub.core.PackageInventoryParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -88,4 +89,37 @@ class ApkCompatibilityTest {
         }
         assertTrue(output.size() <= 5)
     }
+
+    @Test
+    fun packageInventoryParserExtractsPackagesFromAdbOutput() {
+        val input = """
+            package:/system/app/Settings/Settings.apk=com.android.settings
+            package:/data/app/example/base.apk=com.example.app
+            package:com.android.systemui
+        """.trimIndent()
+
+        assertEquals(
+            setOf("com.android.settings", "com.example.app", "com.android.systemui"),
+            PackageInventoryParser.parse(input)
+        )
+    }
+
+    @Test
+    fun packageInventoryParserIgnoresInvalidLinesAndRemovesDuplicates() {
+        val input = """
+            package:com.example.app
+            package:com.example.app
+            package:invalid-package
+            random output
+            package:/data/app/no-package.apk=
+        """.trimIndent()
+
+        assertEquals(setOf("com.example.app"), PackageInventoryParser.parse(input))
+    }
+
+    @Test
+    fun packageInventoryParserReturnsEmptySetForEmptyInput() {
+        assertTrue(PackageInventoryParser.parse("  ").isEmpty())
+    }
+
 }
