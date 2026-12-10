@@ -166,7 +166,12 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
                         }
                         val packageInfo = context.packageManager.getPackageArchiveInfo(
                             apkFile.absolutePath,
-                            PackageManager.GET_PERMISSIONS or PackageManager.GET_SIGNATURES
+                            PackageManager.GET_PERMISSIONS or if (android.os.Build.VERSION.SDK_INT >= 28) {
+                                PackageManager.GET_SIGNING_CERTIFICATES
+                            } else {
+                                @Suppress("DEPRECATION")
+                                PackageManager.GET_SIGNATURES
+                            }
                         ) ?: error("El archivo no es un APK válido o está dañado.")
                         val appInfo = packageInfo.applicationInfo
                         appInfo?.sourceDir = apkFile.absolutePath
@@ -184,7 +189,12 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
                                 }
                             }
                         }
-                        val signatureBytes = packageInfo.signatures?.firstOrNull()?.toByteArray()
+                        val signatureBytes = if (android.os.Build.VERSION.SDK_INT >= 28) {
+                            packageInfo.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
+                        } else {
+                            @Suppress("DEPRECATION")
+                            packageInfo.signatures?.firstOrNull()?.toByteArray()
+                        }
                         val certHash = signatureBytes?.let { bytes ->
                             MessageDigest.getInstance("SHA-256").digest(bytes)
                                 .joinToString("") { "%02X".format(it) }
@@ -250,8 +260,8 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
                     val compatibility = ApkCompatibility.evaluate(
                         minSdk = apk.minSdk,
                         nativeAbis = apk.architectures,
-                        deviceApi = if (isTv) 24 else 34,
-                        supportedAbis = if (isTv) listOf("armeabi-v7a") else listOf("arm64-v8a", "armeabi-v7a")
+                        deviceApi = if (isTv) 24 else android.os.Build.VERSION.SDK_INT,
+                        supportedAbis = if (isTv) listOf("armeabi-v7a") else android.os.Build.SUPPORTED_ABIS.toList()
                     )
                     Text("Dispositivo evaluado: $selectedDevice", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                     Text(
