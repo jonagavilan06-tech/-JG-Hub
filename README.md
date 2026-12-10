@@ -2,7 +2,7 @@
 
 Centro de control personal para Android, desarrollado con Kotlin, Jetpack Compose y Room.
 
-## Versión 0.4.4 — funciones implementadas
+## Versión 0.4.5 — funciones implementadas
 
 - Panel principal con alta, edición y eliminación de proyectos, y apertura de enlaces web HTTP/HTTPS desde cada tarjeta.
 - Precarga de proyectos personales solo durante la inicialización inicial. Después de eliminar todos los proyectos o restaurar una copia vacía, la aplicación respeta la lista vacía y no vuelve a insertar ejemplos.
@@ -17,7 +17,7 @@ Centro de control personal para Android, desarrollado con Kotlin, Jetpack Compos
 - Generador de prompts técnicos a partir de la información que introduce el usuario.
 - Importación y análisis local de inventarios de paquetes pegados desde ADB, mediante un analizador independiente con pruebas unitarias para formatos válidos, líneas inválidas y duplicados.
 - Generación de comandos para instalación de APK individual o por lote desde Termux.
-- Copias de seguridad JSON para proyectos, notas, tareas, problemas e historial técnico, con validación estructural, comprobación de identificadores y referencias, límite de 25 MB tanto al leer como al exportar, y restauración transaccional. Los archivos adjuntos no se incluyen en el JSON y siguen en el almacenamiento original del teléfono.
+- Copias de seguridad JSON para proyectos, notas, tareas, problemas e historial técnico, con validador independiente y pruebas unitarias de formato, versión, colecciones obligatorias, IDs duplicados, nombres vacíos y referencias inexistentes; límite de 25 MB y restauración transaccional. Los archivos adjuntos no se incluyen en el JSON y siguen en el almacenamiento original del teléfono.
 - Tema oscuro/claro persistente.
 - Base de datos local Room y migraciones versionadas.
 
