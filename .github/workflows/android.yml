@@ -39,12 +39,7 @@ jobs:
           arch: x86_64
           script: |
             adb logcat -c
-            gradle :app:connectedDebugAndroidTest || {
-              mkdir -p app/build/ci-diagnostics
-              adb logcat -d -t 12000 > app/build/ci-diagnostics/emulator-logcat.txt
-              adb shell dumpsys activity > app/build/ci-diagnostics/activity-dump.txt
-              exit 1
-            }
+            gradle :app:connectedDebugAndroidTest || { mkdir -p app/build/ci-diagnostics; adb logcat -d -t 12000 > app/build/ci-diagnostics/emulator-logcat.txt; adb shell dumpsys activity > app/build/ci-diagnostics/activity-dump.txt; exit 1; }
       - name: Upload migration test diagnostics
         if: always()
         uses: actions/upload-artifact@v4
