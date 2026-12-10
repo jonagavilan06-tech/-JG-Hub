@@ -9,7 +9,7 @@ Centro de control personal para Android, desarrollado con Kotlin, Jetpack Compos
 - Registro de tareas con prioridad, estado y eliminación.
 - Registro de problemas con gravedad, solución y estado de resolución.
 - Notas/documentos de texto locales vinculables a proyectos, con edición y eliminación.
-- Historial técnico con dispositivo, comando, resultado, interpretación, conclusión y clasificación de evidencia.
+- Historial técnico con dispositivo, proyecto, comando, resultado, interpretación, conclusión y clasificación de evidencia.
 - Analizador local de APK: nombre, paquete, versión, SDK mínimo/objetivo, permisos, arquitecturas nativas y huella SHA-256 del certificado cuando Android la expone.
 - Evaluación preliminar de SDK y ABI para TV TOKYO (Android 7/API 24/armeabi-v7a) y Redmi 12C (Android 14/API 34/arm64-v8a y armeabi-v7a).
 - Generador de comandos ADB para Termux con validación de IPv4, puerto y nombre de paquete.
