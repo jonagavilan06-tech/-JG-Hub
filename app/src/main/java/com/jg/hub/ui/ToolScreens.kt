@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +17,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -407,8 +410,11 @@ REGLAS DE EJECUCIÓN:
 fun TaskIssueScreen(database: HubDatabase, onBack: () -> Unit) {
     val tasks by database.taskDao().observeAll().collectAsState(initial = emptyList())
     val issues by database.foundIssueDao().observeAll().collectAsState(initial = emptyList())
+    val projects by database.projectDao().observeAll().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var showingIssues by remember { mutableStateOf(false) }
+    var projectMenuExpanded by remember { mutableStateOf(false) }
+    var selectedProjectId by remember { mutableStateOf<Long?>(null) }
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var priority by remember { mutableStateOf("Normal") }
@@ -424,6 +430,26 @@ fun TaskIssueScreen(database: HubDatabase, onBack: () -> Unit) {
             Button(onClick = { showingIssues = true }) { Text("Problemas (${issues.size})") }
         }
         Text(if (showingIssues) "Registrar problema" else "Crear tarea", style = MaterialTheme.typography.titleMedium)
+        Box {
+            Button(onClick = { projectMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(selectedProjectId?.let { id -> projects.firstOrNull { it.id == id }?.name } ?: "Sin proyecto asignado")
+            }
+            DropdownMenu(
+                expanded = projectMenuExpanded,
+                onDismissRequest = { projectMenuExpanded = false }
+            ) {
+                DropdownMenuItem(
+                    text = { Text("Sin proyecto") },
+                    onClick = { selectedProjectId = null; projectMenuExpanded = false }
+                )
+                projects.forEach { project ->
+                    DropdownMenuItem(
+                        text = { Text(project.name) },
+                        onClick = { selectedProjectId = project.id; projectMenuExpanded = false }
+                    )
+                }
+            }
+        }
         OutlinedTextField(title, { title = it }, label = { Text(if (showingIssues) "Problema" else "Tarea") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(description, { description = it }, label = { Text("Descripción") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
         if (showingIssues) {
@@ -438,6 +464,7 @@ fun TaskIssueScreen(database: HubDatabase, onBack: () -> Unit) {
                     if (showingIssues) {
                         database.foundIssueDao().insert(
                             FoundIssueEntity(
+                                projectId = selectedProjectId,
                                 title = title.trim(),
                                 description = description.trim(),
                                 severity = priority.trim().ifBlank { "Media" }
@@ -446,6 +473,7 @@ fun TaskIssueScreen(database: HubDatabase, onBack: () -> Unit) {
                     } else {
                         database.taskDao().insert(
                             TaskEntity(
+                                projectId = selectedProjectId,
                                 title = title.trim(),
                                 description = description.trim(),
                                 priority = priority.trim().ifBlank { "Normal" }
@@ -467,6 +495,7 @@ fun TaskIssueScreen(database: HubDatabase, onBack: () -> Unit) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(issue.title, style = MaterialTheme.typography.titleMedium)
                         Text("Gravedad: ${issue.severity} · Estado: ${issue.status}")
+                        projects.firstOrNull { it.id == issue.projectId }?.let { Text("Proyecto: ${it.name}") }
                         if (issue.description.isNotBlank()) Text(issue.description)
                         if (issue.solution.isNotBlank()) Text("Solución: ${issue.solution}")
                         OutlinedTextField(
@@ -496,6 +525,7 @@ fun TaskIssueScreen(database: HubDatabase, onBack: () -> Unit) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(task.title, style = MaterialTheme.typography.titleMedium)
                         Text("Prioridad: ${task.priority} · Estado: ${task.status}")
+                        projects.firstOrNull { it.id == task.projectId }?.let { Text("Proyecto: ${it.name}") }
                         if (task.description.isNotBlank()) Text(task.description)
                         Row {
                             TextButton(onClick = {
