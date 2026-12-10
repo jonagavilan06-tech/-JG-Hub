@@ -3,6 +3,7 @@
     <application
         android:allowBackup="false"
         android:label="JG Hub"
+        android:icon="@drawable/ic_jg_hub"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
