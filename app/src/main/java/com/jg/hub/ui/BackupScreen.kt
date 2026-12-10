@@ -81,8 +81,12 @@ fun BackupScreen(database: HubDatabase, onBack: () -> Unit) {
                             input.bufferedReader(Charsets.UTF_8).use { it.readText() }
                         }
                     }
+                    require(json.toByteArray(Charsets.UTF_8).size <= MAX_BACKUP_BYTES) {
+                        "La copia supera el límite de 25 MB."
+                    }
+                    validateBackup(JSONObject(json))
                     pendingRestoreJson = json
-                    "Archivo leído. Confirma la restauración para reemplazar los datos actuales."
+                    "Archivo válido. Confirma la restauración para reemplazar los datos actuales."
                 }.getOrElse { "No se pudo restaurar: ${it.message ?: "archivo no válido"}" }
                 busy = false
             }
@@ -207,10 +211,67 @@ private suspend fun buildBackup(database: HubDatabase): String {
     return root.toString(2)
 }
 
+private const val MAX_BACKUP_BYTES = 25 * 1024 * 1024
+
+private fun validateBackup(root: JSONObject) {
+    require(root.optString("format") == "jg-hub-backup") {
+        "El archivo no pertenece a JG Hub."
+    }
+    require(root.optInt("schemaVersion", -1) == 1) {
+        "Versión de copia no compatible."
+    }
+
+    val projects = root.optJSONArray("projects")
+        ?: throw IllegalArgumentException("Falta la lista de proyectos.")
+    val tasks = root.optJSONArray("tasks")
+        ?: throw IllegalArgumentException("Falta la lista de tareas.")
+    val issues = root.optJSONArray("issues")
+        ?: throw IllegalArgumentException("Falta la lista de problemas.")
+    val records = root.optJSONArray("technicalRecords")
+        ?: throw IllegalArgumentException("Falta el historial técnico.")
+    val notes = root.optJSONArray("notes")
+        ?: throw IllegalArgumentException("Falta la lista de notas.")
+
+    fun ids(array: JSONArray, label: String, requiredTextField: String): Set<Long> {
+        val result = mutableSetOf<Long>()
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index)
+                ?: throw IllegalArgumentException("Elemento inválido en $label.")
+            val id = item.optLong("id", -1L)
+            require(id > 0L) { "Identificador inválido en $label." }
+            require(result.add(id)) { "Hay identificadores duplicados en $label." }
+            require(item.optString(requiredTextField).isNotBlank()) {
+                "Hay un elemento sin $requiredTextField en $label."
+            }
+        }
+        return result
+    }
+
+    val projectIds = ids(projects, "proyectos", "name")
+    ids(tasks, "tareas", "title")
+    ids(issues, "problemas", "title")
+    ids(records, "historial técnico", "title")
+    ids(notes, "notas", "title")
+
+    fun validateProjectReferences(array: JSONArray, label: String) {
+        for (index in 0 until array.length()) {
+            val item = array.getJSONObject(index)
+            val projectId = item.optNullableLong("projectId")
+            require(projectId == null || projectId in projectIds) {
+                "La referencia a proyecto de $label no existe en esta copia."
+            }
+        }
+    }
+
+    validateProjectReferences(tasks, "una tarea")
+    validateProjectReferences(issues, "un problema")
+    validateProjectReferences(records, "un registro técnico")
+    validateProjectReferences(notes, "una nota")
+}
+
 private suspend fun restoreBackup(database: HubDatabase, rawJson: String) {
     val root = JSONObject(rawJson)
-    require(root.optString("format") == "jg-hub-backup") { "El archivo no pertenece a JG Hub." }
-    require(root.optInt("schemaVersion", -1) == 1) { "Versión de copia no compatible." }
+    validateBackup(root)
 
     val projects = root.optJSONArray("projects") ?: JSONArray()
     val tasks = root.optJSONArray("tasks") ?: JSONArray()
