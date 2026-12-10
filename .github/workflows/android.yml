@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: jg-hub-android-${{ github.ref }}
+  group: jg-hub-android-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
