@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.jg.hub.core.AdbCommandBuilder
 import com.jg.hub.core.ApkCompatibility
 import com.jg.hub.core.ApkFileSafety
+import com.jg.hub.core.ApkTargetCompatibility
 import com.jg.hub.core.PackageInventoryParser
 import com.jg.hub.data.HubDatabase
 import com.jg.hub.data.TechnicalRecordEntity
@@ -258,6 +259,8 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
     var status by remember { mutableStateOf("Selecciona un archivo APK para analizarlo localmente.") }
     var loading by remember { mutableStateOf(false) }
     var selectedDevice by remember { mutableStateOf("TV TOKYO (Android 7)") }
+    var selectedAndroidApi by remember { mutableStateOf(24) }
+    var androidVersionMenuExpanded by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -366,7 +369,53 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
                     Text(apk.label, style = MaterialTheme.typography.titleLarge)
                     Text("Paquete: ${apk.packageName}")
                     Text("Versión: ${apk.versionName} (código ${apk.versionCode})")
+
                     Text("SDK mínimo: ${apk.minSdk} · SDK objetivo: ${apk.targetSdk}")
+                    val requestedRelease = ApkTargetCompatibility.releaseFor(selectedAndroidApi)
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = { androidVersionMenuExpanded = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Android mínimo deseado: ${requestedRelease?.label ?: "Seleccionar versión"} (API $selectedAndroidApi)")
+                        }
+                        DropdownMenu(
+                            expanded = androidVersionMenuExpanded,
+                            onDismissRequest = { androidVersionMenuExpanded = false }
+                        ) {
+                            ApkTargetCompatibility.releases.forEach { release ->
+                                DropdownMenuItem(
+                                    text = { Text("${release.label} · API ${release.api}") },
+                                    onClick = {
+                                        selectedAndroidApi = release.api
+                                        androidVersionMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    val targetPlan = ApkTargetCompatibility.evaluate(
+                        declaredMinSdk = apk.minSdk,
+                        declaredTargetSdk = apk.targetSdk,
+                        desiredMinimumApi = selectedAndroidApi
+                    )
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("Evaluación del Android mínimo solicitado", style = MaterialTheme.typography.titleMedium)
+                            Text(targetPlan.status)
+                            Text(targetPlan.explanation)
+                            Text(targetPlan.targetSdkExplanation)
+                            Text(
+                                if (targetPlan.installGatePassed) {
+                                    "Resultado SDK: el requisito minSdk declarado permite instalar en esta versión."
+                                } else {
+                                    "Resultado SDK: el APK no permite instalar en esta versión sin modificarlo."
+                                },
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
+                            )
+                            Text("Este análisis no modifica el APK. Pasar el requisito minSdk no demuestra que todas las funciones sean compatibles.")
+                        }
+                    }
                     val isTv = selectedDevice.startsWith("TV")
                     val compatibility = ApkCompatibility.evaluate(
                         minSdk = apk.minSdk,

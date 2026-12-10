@@ -1,5 +1,13 @@
 # JG Hub
 
+## Versión 0.7.0 — evaluación de Android mínimo deseado
+
+- El analizador permite seleccionar versiones desde Android 5.0/API 21 hasta Android 16/API 36.
+- Compara el Android mínimo solicitado con el minSdk declarado en el APK y explica si el requisito de instalación lo bloquea.
+- Explica por separado el significado de minSdk y targetSdk: targetSdk no representa la versión Android máxima compatible.
+- La evaluación distingue el control de instalación de la compatibilidad real de ejecución. No modifica el APK ni afirma que cambiar el manifiesto adapte el código.
+- La siguiente etapa del editor deberá inspeccionar llamadas a APIs, recursos, bibliotecas y dependencias antes de proponer cambios automáticos; cualquier modificación binaria requerirá reconstrucción, firma nueva y verificaciones.
+
 ## Versión 0.6.0 — análisis APK ampliado
 
 - Escaneo local de indicadores textuales relacionados con Google Play Billing, compras, suscripciones, funciones Premium/Pro y licencias.
