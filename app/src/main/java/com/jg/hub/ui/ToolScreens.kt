@@ -267,12 +267,17 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
     var workspaceStatus by remember { mutableStateOf("Elige el APK para crear una copia de trabajo aislada.") }
     var workspaceReport by remember { mutableStateOf<com.jg.hub.core.ApkWorkspaceReport?>(null) }
     var workspaceLoading by remember { mutableStateOf(false) }
+    var dexStructureReport by remember { mutableStateOf<com.jg.hub.core.ApkDexStructureReport?>(null) }
+    var dexStructureStatus by remember { mutableStateOf("El análisis estructural todavía no se ha ejecutado.") }
+    var dexStructureLoading by remember { mutableStateOf(false) }
     val workspacePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
                 workspaceLoading = true
                 workspaceStatus = "Copiando y preparando el APK en el almacenamiento privado…"
                 workspaceReport = null
+                dexStructureReport = null
+                dexStructureStatus = "El análisis estructural todavía no se ha ejecutado."
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
                         val input = context.contentResolver.openInputStream(uri)
@@ -411,7 +416,65 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
                     Text("SHA-256 original: ${prepared.originalSha256}", style = MaterialTheme.typography.bodySmall)
                     Text("Carpeta privada: ${prepared.workspacePath}", style = MaterialTheme.typography.bodySmall)
                     prepared.warnings.forEach { Text("Aviso: $it", style = MaterialTheme.typography.bodySmall) }
-                    Text("Preparación completada; todavía no se ha editado Smali/DEX ni reconstruido o firmado el APK.", style = MaterialTheme.typography.bodySmall)
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                dexStructureLoading = true
+                                dexStructureStatus = "Leyendo clases, métodos, instrucciones, cadenas e invocaciones DEX…"
+                                dexStructureReport = null
+                                val scanResult = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        com.jg.hub.core.ApkDexStructureScanner.scan(
+                                            File(prepared.workspacePath, "original.apk")
+                                        )
+                                    }
+                                }
+                                scanResult.onSuccess {
+                                    dexStructureReport = it
+                                    dexStructureStatus = "Análisis estructural completado. Solo lectura; no se modificó el APK."
+                                }.onFailure {
+                                    dexStructureStatus = "No se pudo analizar el DEX: ${it.message ?: "error desconocido"}"
+                                }
+                                dexStructureLoading = false
+                            }
+                        },
+                        enabled = !dexStructureLoading && prepared.dexFiles.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (dexStructureLoading) "Analizando estructura DEX…" else "Analizar estructura DEX")
+                    }
+                    Text(dexStructureStatus, style = MaterialTheme.typography.bodySmall)
+                    dexStructureReport?.let { dex ->
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text("Estructura interna DEX", style = MaterialTheme.typography.titleMedium)
+                                Text("DEX analizados: ${dex.dexFilesScanned} · Clases: ${dex.classCount}")
+                                Text("Métodos: ${dex.methodCount} · Métodos con código: ${dex.methodsWithCode}")
+                                Text("Instrucciones examinadas: ${dex.instructionCount} · Invocaciones: ${dex.invokeInstructionCount}")
+                                Text("Métodos candidatos por indicios Premium/licencia: ${dex.candidates.size}")
+                                Text("Los indicios de texto o nombres no prueban por sí solos que un método controle el acceso Premium.")
+                                dex.candidates.take(100).forEach { candidate ->
+                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text(candidate.classDescriptor, style = MaterialTheme.typography.titleSmall)
+                                            Text("Método: ${candidate.methodName}${candidate.signature}")
+                                            Text("DEX: ${candidate.dexFile} · registros: ${candidate.registerCount} · instrucciones: ${candidate.instructionCount}")
+                                            Text("Flags: 0x${candidate.accessFlags.toString(16)}")
+                                            candidate.matchReasons.forEach { Text("Indicio: $it", style = MaterialTheme.typography.bodySmall) }
+                                            candidate.stringClues.forEach { Text("Cadena: $it", style = MaterialTheme.typography.bodySmall) }
+                                            candidate.invokedMethods.forEach { Text("Invoca: $it", style = MaterialTheme.typography.bodySmall) }
+                                        }
+                                    }
+                                }
+                                if (dex.candidates.size > 100 || dex.candidatesTruncated) {
+                                    Text("Se muestran hasta 100 candidatos; el informe limita el total para proteger memoria.")
+                                }
+                                dex.warnings.forEach { Text("Aviso: $it", style = MaterialTheme.typography.bodySmall) }
+                                Text("Esta fase identifica métodos concretos para revisión. Todavía no aplica parches ni recompila el DEX.")
+                            }
+                        }
+                    }
+                    Text("Preparación completada; el original se conserva. El análisis DEX es de solo lectura y aún no modifica ni firma el APK.", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }

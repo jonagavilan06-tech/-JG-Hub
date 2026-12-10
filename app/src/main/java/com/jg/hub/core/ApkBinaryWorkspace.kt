@@ -28,7 +28,7 @@ object ApkBinaryWorkspace {
 
         val root = File(appFilesDir, "apk-workspaces")
         check(root.exists() || root.mkdirs()) { "No se pudo crear el espacio privado de trabajo." }
-        val workspace = File(root, "workspace_${System.currentTimeMillis()}")
+        val workspace = File(root, "workspace_${System.currentTimeMillis()}_${System.nanoTime()}")
         val original = File(workspace, "original.apk")
         val extracted = File(workspace, "extracted")
         check(extracted.mkdirs()) { "No se pudo crear la carpeta de extracción." }
@@ -111,8 +111,16 @@ object ApkBinaryWorkspace {
             }
 
             require(manifest) { "El archivo ZIP no contiene AndroidManifest.xml; no parece un APK válido." }
-            val hash = MessageDigest.getInstance("SHA-256").digest(original.readBytes())
-                .joinToString("") { "%02x".format(it) }
+            val digest = MessageDigest.getInstance("SHA-256")
+            original.inputStream().use { input ->
+                val buffer = ByteArray(32 * 1024)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    if (read > 0) digest.update(buffer, 0, read)
+                }
+            }
+            val hash = digest.digest().joinToString("") { "%02x".format(it) }
             return ApkWorkspaceReport(
                 workspacePath = workspace.absolutePath,
                 originalSha256 = hash,
