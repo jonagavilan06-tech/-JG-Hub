@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -179,7 +180,7 @@ private fun HomeScreen(
             onDismissRequest = { deletingProject = null },
             title = { Text("Eliminar proyecto") },
             text = {
-                Text("Se eliminará ${project.name} y también sus tareas, problemas e historial técnico asociados. Esta acción no se puede deshacer.")
+                Text("Se eliminará ${project.name} y también sus tareas, problemas, notas y registros técnicos asociados. Las referencias a archivos adjuntos de esas notas también se eliminarán, pero los archivos originales permanecerán en el almacenamiento. Esta acción no se puede deshacer.")
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -243,13 +244,26 @@ private fun ToolCard(icon: ImageVector, title: String, description: String, onCl
 
 @Composable
 private fun ProjectCard(project: ProjectEntity, onEdit: () -> Unit, onDelete: () -> Unit) {
+    val uriHandler = LocalUriHandler.current
+    val projectUrl = project.githubUrl.trim()
+    val canOpenUrl = projectUrl.startsWith("https://", ignoreCase = true) ||
+        projectUrl.startsWith("http://", ignoreCase = true)
+
     Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.padding(16.dp)) {
             Text(project.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             if (project.description.isNotBlank()) Text(project.description)
-            Text("Estado: ${project.status}", style = MaterialTheme.typography.labelMedium)
-            if (project.objective.isNotBlank()) Text("Objetivo: ${project.objective}")
-            if (project.githubUrl.isNotBlank()) Text(project.githubUrl, style = MaterialTheme.typography.bodySmall)
+            Text("Estado: \${project.status}", style = MaterialTheme.typography.labelMedium)
+            if (project.objective.isNotBlank()) Text("Objetivo: \${project.objective}")
+            if (projectUrl.isNotBlank()) {
+                Text(projectUrl, style = MaterialTheme.typography.bodySmall)
+                TextButton(
+                    enabled = canOpenUrl,
+                    onClick = { runCatching { uriHandler.openUri(projectUrl) } }
+                ) {
+                    Text("Abrir enlace del proyecto")
+                }
+            }
             Row {
                 TextButton(onClick = onEdit) { Text("Editar") }
                 TextButton(onClick = onDelete) { Text("Eliminar") }
