@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
@@ -50,7 +51,7 @@ import com.jg.hub.data.HubDatabase
 import com.jg.hub.data.ProjectEntity
 import kotlinx.coroutines.launch
 
-private enum class HubScreen { HOME, APK, TV, HISTORY, PROMPTS, TRACKER }
+private enum class HubScreen { HOME, APK, TV, HISTORY, PROMPTS, TRACKER, BACKUP }
 
 @Composable
 fun JGHubApp(database: HubDatabase) {
@@ -68,6 +69,7 @@ fun JGHubApp(database: HubDatabase) {
             HubScreen.HISTORY -> TechnicalHistoryScreen(database) { currentScreen = HubScreen.HOME }
             HubScreen.PROMPTS -> PromptBuilderScreen { currentScreen = HubScreen.HOME }
             HubScreen.TRACKER -> TaskIssueScreen(database) { currentScreen = HubScreen.HOME }
+            HubScreen.BACKUP -> BackupScreen(database) { currentScreen = HubScreen.HOME }
             HubScreen.HOME -> HomeScreen(
                 database = database,
                 darkTheme = darkTheme,
@@ -126,6 +128,7 @@ private fun HomeScreen(
                 ToolCard(Icons.Default.History, "Historial técnico", "Guarda resultados, hechos, hipótesis y conclusiones.") { onOpen(HubScreen.HISTORY) }
                 ToolCard(Icons.Default.BugReport, "Tareas y problemas", "Organiza pendientes, prioridades, errores y soluciones.") { onOpen(HubScreen.TRACKER) }
                 ToolCard(Icons.Default.Code, "Generador de prompts", "Construye instrucciones técnicas estructuradas.") { onOpen(HubScreen.PROMPTS) }
+                ToolCard(Icons.Default.Backup, "Copias de seguridad", "Exporta o restaura todos los datos locales.") { onOpen(HubScreen.BACKUP) }
             }
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
