@@ -77,6 +77,26 @@ fun TechnicalHistoryScreen(database: HubDatabase, onBack: () -> Unit) {
     var interpretation by remember { mutableStateOf("") }
     var conclusion by remember { mutableStateOf("") }
     var evidenceType by remember { mutableStateOf("Hecho") }
+    var searchQuery by remember { mutableStateOf("") }
+    var evidenceFilter by remember { mutableStateOf("Todos") }
+    var projectFilter by remember { mutableStateOf("Todos") }
+    var evidenceMenuExpanded by remember { mutableStateOf(false) }
+    var projectFilterMenuExpanded by remember { mutableStateOf(false) }
+    val visibleRecords = records.filter { record ->
+        val query = searchQuery.trim().lowercase(Locale.getDefault())
+        val matchesQuery = query.isBlank() || listOf(
+            record.title, record.category, record.device, record.command,
+            record.result, record.interpretation, record.conclusion, record.evidenceType
+        ).any { it.lowercase(Locale.getDefault()).contains(query) }
+        val matchesEvidence = evidenceFilter == "Todos" ||
+            record.evidenceType.equals(evidenceFilter, ignoreCase = true)
+        val matchesProject = when (projectFilter) {
+            "Todos" -> true
+            "Sin proyecto" -> record.projectId == null
+            else -> record.projectId?.toString() == projectFilter
+        }
+        matchesQuery && matchesEvidence && matchesProject
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
@@ -137,8 +157,62 @@ fun TechnicalHistoryScreen(database: HubDatabase, onBack: () -> Unit) {
         ) { Text("Guardar registro") }
 
         Spacer(Modifier.height(8.dp))
-        Text("Registros guardados: ${records.size}", style = MaterialTheme.typography.titleMedium)
-        records.forEach { record ->
+        Text("Buscar y filtrar registros", style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            label = { Text("Buscar en título, resultado, comando o dispositivo") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(modifier = Modifier.weight(1f)) {
+                TextButton(onClick = { evidenceMenuExpanded = true }) {
+                    Text("Evidencia: $evidenceFilter")
+                }
+                DropdownMenu(
+                    expanded = evidenceMenuExpanded,
+                    onDismissRequest = { evidenceMenuExpanded = false }
+                ) {
+                    listOf("Todos", "Hecho", "Hipótesis", "Negativo", "Pendiente").forEach { option ->
+                        DropdownMenuItem(text = { Text(option) }, onClick = {
+                            evidenceFilter = option
+                            evidenceMenuExpanded = false
+                        })
+                    }
+                }
+            }
+            Box(modifier = Modifier.weight(1f)) {
+                TextButton(onClick = { projectFilterMenuExpanded = true }) {
+                    Text("Proyecto: " + when (projectFilter) {
+                        "Todos" -> "Todos"
+                        "Sin proyecto" -> "Sin proyecto"
+                        else -> projects.firstOrNull { it.id.toString() == projectFilter }?.name ?: "Proyecto"
+                    })
+                }
+                DropdownMenu(
+                    expanded = projectFilterMenuExpanded,
+                    onDismissRequest = { projectFilterMenuExpanded = false }
+                ) {
+                    DropdownMenuItem(text = { Text("Todos") }, onClick = {
+                        projectFilter = "Todos"
+                        projectFilterMenuExpanded = false
+                    })
+                    DropdownMenuItem(text = { Text("Sin proyecto") }, onClick = {
+                        projectFilter = "Sin proyecto"
+                        projectFilterMenuExpanded = false
+                    })
+                    projects.forEach { project ->
+                        DropdownMenuItem(text = { Text(project.name) }, onClick = {
+                            projectFilter = project.id.toString()
+                            projectFilterMenuExpanded = false
+                        })
+                    }
+                }
+            }
+        }
+        Text("Mostrando ${visibleRecords.size} de ${records.size} registros", style = MaterialTheme.typography.titleMedium)
+        visibleRecords.forEach { record ->
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(record.title, style = MaterialTheme.typography.titleMedium)
