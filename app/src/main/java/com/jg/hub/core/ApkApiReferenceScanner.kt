@@ -54,6 +54,11 @@ object ApkApiReferenceScanner {
         ApiRule("Ljava/nio/file/Files;", "write", 26, "Android 8.0", "La API Files.write requiere Android 8."),
         ApiRule("Ljava/util/stream/Stream;", "forEach", 24, "Android 7.0", "Java Stream está disponible en Android desde API 24.")
     )
+    private val rulesByMethod = rules.associate { rule ->
+        (rule.owner to rule.method) to ApkKnownApiRequirement(
+            rule.owner, rule.method, rule.api, rule.release, rule.reason
+        )
+    }
 
     fun scan(apkFile: File): ApkApiAnalysis {
         require(apkFile.isFile) { "El APK seleccionado no existe." }
@@ -67,15 +72,15 @@ object ApkApiReferenceScanner {
             val entries = zip.entries()
             while (entries.hasMoreElements()) {
                 val entry = entries.nextElement()
-                if (!entry.name.matches(Regex("classes([2-9][0-9]*)?\\.dex")) &&
-                    entry.name != "classes.dex"
+                if (entry.name != "classes.dex" &&
+                    !entry.name.matches(Regex("classes[2-9][0-9]*\\.dex"))
                 ) continue
                 if (scanned >= MAX_DEX_FILES) {
                     warnings += "Se alcanzó el límite de $MAX_DEX_FILES archivos DEX."
                     break
                 }
                 if (entry.size < 0L || entry.size > MAX_DEX_BYTES) {
-                    warnings += "Se omitió \${entry.name}: tamaño no verificable o superior a 64 MB."
+                    warnings += "Se omitió " + entry.name + ": tamaño no verificable o superior a 64 MB."
                     continue
                 }
                 if (totalBytes + entry.size > MAX_TOTAL_DEX_BYTES) {
@@ -83,8 +88,9 @@ object ApkApiReferenceScanner {
                     break
                 }
                 val bytes = zip.getInputStream(entry).use { input ->
-                    val output = ByteArrayOutputStream()
-                    val buffer = ByteArray(16 * 1024)
+                    val initialCapacity = if (entry.size > 0L) minOf(entry.size, 1024L * 1024L).toInt() else 32 * 1024
+                    val output = ByteArrayOutputStream(initialCapacity)
+                    val buffer = ByteArray(32 * 1024)
                     var count: Int
                     while (input.read(buffer).also { count = it } >= 0) {
                         if (count == 0) continue
@@ -97,27 +103,16 @@ object ApkApiReferenceScanner {
                 }
                 totalBytes += bytes.size
                 try {
-                    val refs = DexMethodReferenceReader.read(bytes)
+                    val result = DexMethodReferenceReader.read(bytes, rulesByMethod)
                     scanned++
-                    refs.forEach { (owner, method) ->
-                        if (owner.startsWith("Landroid/") || owner.startsWith("Ljava/")) {
-                            frameworkReferences++
-                        }
-                        val rule = rules.firstOrNull { it.owner == owner && it.method == method }
-                        if (rule != null) {
-                            val finding = ApkKnownApiRequirement(
-                                owner = owner,
-                                methodName = method,
-                                introducedApi = rule.api,
-                                androidRelease = rule.release,
-                                reason = rule.reason
-                            )
-                            findings.putIfAbsent("$owner#$method#\${rule.api}", finding)
-                        }
+                    frameworkReferences += result.first
+                    result.second.forEach { finding ->
+                        val key = finding.owner + "#" + finding.methodName + "#" + finding.introducedApi
+                        findings.putIfAbsent(key, finding)
                     }
                 } catch (error: Exception) {
                     val detail = error.message ?: "DEX no válido"
-                    warnings += "No se pudo interpretar ${entry.name}: $detail."
+                    warnings += "No se pudo interpretar " + entry.name + ": " + detail + "."
                 }
             }
         }
@@ -132,9 +127,11 @@ object ApkApiReferenceScanner {
 
 private object DexMethodReferenceReader {
     private const val HEADER_SIZE = 112
-    private const val NO_INDEX = -1
 
-    fun read(bytes: ByteArray): List<Pair<String, String>> {
+    fun read(
+        bytes: ByteArray,
+        rules: Map<Pair<String, String>, ApkKnownApiRequirement>
+    ): Pair<Int, List<ApkKnownApiRequirement>> {
         require(bytes.size >= HEADER_SIZE) { "Cabecera DEX incompleta." }
         val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         require(bytes[0] == 'd'.code.toByte() &&
@@ -156,38 +153,49 @@ private object DexMethodReferenceReader {
         val methodCount = uint(buffer, 88)
         val methodOffset = uint(buffer, 92)
 
-        require(stringCount in 1..ApkApiReferenceScanner.MAX_TABLE_ITEMS && typeCount in 1..ApkApiReferenceScanner.MAX_TABLE_ITEMS &&
+        require(stringCount in 1..ApkApiReferenceScanner.MAX_TABLE_ITEMS &&
+            typeCount in 1..ApkApiReferenceScanner.MAX_TABLE_ITEMS &&
             methodCount <= ApkApiReferenceScanner.MAX_TABLE_ITEMS
         ) { "Tabla DEX fuera de los límites admitidos." }
         checkRange(stringOffset, stringCount, 4, bytes.size)
         checkRange(typeOffset, typeCount, 4, bytes.size)
         checkRange(methodOffset, methodCount, 8, bytes.size)
 
-        val strings = ArrayList<String>(stringCount)
-        repeat(stringCount) { index ->
-            val dataOffset = uint(buffer, stringOffset + index * 4)
-            strings += readString(bytes, dataOffset)
-        }
-
-        val types = IntArray(typeCount)
+        val typeStringIndexes = IntArray(typeCount)
         repeat(typeCount) { index ->
-            types[index] = uint(buffer, typeOffset + index * 4)
-            require(types[index] in strings.indices) { "Índice de descriptor DEX inválido." }
+            typeStringIndexes[index] = uint(buffer, typeOffset + index * 4)
+            require(typeStringIndexes[index] in 0 until stringCount) {
+                "Índice de descriptor DEX inválido."
+            }
         }
 
-        val results = LinkedHashMap<String, Pair<String, String>>()
+        val stringCache = HashMap<Int, String>()
+        val typeCache = HashMap<Int, String>()
+        fun stringAt(index: Int): String = stringCache.getOrPut(index) {
+            val dataOffset = uint(buffer, stringOffset + index * 4)
+            readString(bytes, dataOffset)
+        }
+        fun ownerAt(typeIndex: Int): String = typeCache.getOrPut(typeIndex) {
+            stringAt(typeStringIndexes[typeIndex])
+        }
+
+        val findings = LinkedHashMap<Pair<String, String>, ApkKnownApiRequirement>()
+        var frameworkReferences = 0
         repeat(methodCount) { index ->
             val offset = methodOffset + index * 8
             val classIndex = buffer.getShort(offset).toInt() and 0xffff
             val nameIndex = uint(buffer, offset + 4)
-            if (classIndex !in types.indices || nameIndex !in strings.indices) return@repeat
-            val owner = strings[types[classIndex]]
-            val method = strings[nameIndex]
-            if (owner.startsWith("Landroid/") || owner.startsWith("Ljava/")) {
-                results.putIfAbsent("$owner#$method", owner to method)
+            if (classIndex !in typeStringIndexes.indices || nameIndex !in 0 until stringCount) {
+                return@repeat
             }
+            val owner = ownerAt(classIndex)
+            if (!owner.startsWith("Landroid/") && !owner.startsWith("Ljava/")) return@repeat
+            frameworkReferences++
+            val method = stringAt(nameIndex)
+            val finding = rules[owner to method]
+            if (finding != null) findings.putIfAbsent(owner to method, finding)
         }
-        return results.values.toList()
+        return frameworkReferences to findings.values.toList()
     }
 
     private fun uint(buffer: ByteBuffer, offset: Int): Int {
