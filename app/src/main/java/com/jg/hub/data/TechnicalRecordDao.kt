@@ -13,6 +13,9 @@ interface TechnicalRecordDao {
     @Insert
     suspend fun insert(record: TechnicalRecordEntity): Long
 
+    @Query("DELETE FROM technical_records")
+    suspend fun deleteAll()
+
     @Query("DELETE FROM technical_records WHERE id = :recordId")
     suspend fun deleteById(recordId: Long)
 
