@@ -1,32 +1,43 @@
 # JG Hub
 
-Centro de control personal para Android.
+Centro de control personal para Android, desarrollado con Kotlin, Jetpack Compose y Room.
 
-## Estado actual
+## Funciones implementadas en esta versión
 
-Primera base del proyecto:
-- Aplicación Android nativa con Kotlin y Jetpack Compose.
-- Persistencia local con Room.
-- Alta y eliminación de proyectos.
-- Estructura inicial de GitHub Actions para compilar y ejecutar pruebas.
-- SDK mínimo Android 7.0 (API 24), para mantener compatibilidad de instalación amplia.
+- Panel principal con alta, edición y eliminación de proyectos.
+- Precarga local de los proyectos personales conocidos al iniciar por primera vez.
+- Registro de tareas con prioridad, estado y eliminación.
+- Registro de problemas con gravedad, solución y estado de resolución.
+- Historial técnico con dispositivo, comando, resultado, interpretación, conclusión y clasificación de evidencia.
+- Analizador local de APK: nombre, paquete, versión, SDK mínimo/objetivo, permisos, arquitecturas nativas y huella SHA-256 del certificado cuando Android la expone.
+- Evaluación preliminar de SDK y ABI para TV TOKYO (Android 7/API 24/armeabi-v7a) y Redmi 12C (Android 14/API 34/arm64-v8a y armeabi-v7a).
+- Generador de comandos ADB para Termux con validación de IPv4, puerto y nombre de paquete.
+- Generador de prompts técnicos a partir de la información que introduce el usuario.
+- Base de datos local Room y migraciones versionadas.
 
-Las tarjetas de Analizador APK, Herramientas TV, Historial técnico y Generador de prompts son puntos de entrada visuales iniciales; sus módulos funcionales se implementarán por fases. No representan funciones terminadas en esta versión.
+## Límites importantes
 
-## Requisitos de compilación
+- El analizador APK no instala ni ejecuta aplicaciones.
+- La compatibilidad calculada es preliminar: comprobar minSdk y ABI no garantiza que una aplicación funcione en el dispositivo. No analiza servicios externos, dependencias propietarias, restricciones del fabricante ni comportamiento en ejecución.
+- JG Hub genera comandos ADB; no establece por sí misma una conexión ADB ni ejecuta comandos en la TV.
+- El generador de prompts no llama a modelos de IA ni transmite información.
+- Los datos permanecen en la base local de la aplicación. No se requieren cuentas ni servicios de pago.
+
+## Dispositivos de referencia
+
+- Teléfono: Xiaomi Redmi 12C, Android 14, 4 GB RAM.
+- TV: TOKYO TVTOKSF32SM-N, Android 7.0/API 24, ABI armeabi-v7a.
+
+## Compilación
 
 - JDK 17
 - Gradle 8.9
 - Android Gradle Plugin 8.7.3
 - Android SDK 35
 
-## Compilar
-
 ```bash
 gradle :app:assembleDebug
 gradle :app:testDebugUnitTest
 ```
 
-## Privacidad
-
-La arquitectura prevista es offline-first. La base inicial guarda los proyectos en una base de datos Room local y no requiere cuentas ni servicios externos.
+GitHub Actions ejecuta la compilación y las pruebas unitarias y publica el APK debug como artefacto.
