@@ -12,9 +12,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ProjectEntity::class,
         TechnicalRecordEntity::class,
         TaskEntity::class,
-        FoundIssueEntity::class
+        FoundIssueEntity::class,
+        ProjectNoteEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class HubDatabase : RoomDatabase() {
@@ -22,6 +23,7 @@ abstract class HubDatabase : RoomDatabase() {
     abstract fun technicalRecordDao(): TechnicalRecordDao
     abstract fun taskDao(): TaskDao
     abstract fun foundIssueDao(): FoundIssueDao
+    abstract fun projectNoteDao(): ProjectNoteDao
 
     companion object {
         @Volatile
@@ -83,6 +85,23 @@ abstract class HubDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS project_notes (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        projectId INTEGER,
+                        title TEXT NOT NULL,
+                        content TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): HubDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -90,7 +109,7 @@ abstract class HubDatabase : RoomDatabase() {
                     HubDatabase::class.java,
                     "jg_hub.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { INSTANCE = it }
             }
