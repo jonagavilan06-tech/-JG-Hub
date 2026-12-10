@@ -2,10 +2,10 @@
 
 Centro de control personal para Android, desarrollado con Kotlin, Jetpack Compose y Room.
 
-## Versión 0.4.2 — funciones implementadas
+## Versión 0.4.3 — funciones implementadas
 
 - Panel principal con alta, edición y eliminación de proyectos, y apertura de enlaces web HTTP/HTTPS desde cada tarjeta.
-- Precarga local de los proyectos personales conocidos al iniciar por primera vez.
+- Precarga de proyectos personales solo durante la inicialización inicial. Después de eliminar todos los proyectos o restaurar una copia vacía, la aplicación respeta la lista vacía y no vuelve a insertar ejemplos.
 - Registro de tareas con prioridad, estado y eliminación.
 - Registro de problemas con gravedad, solución y estado de resolución.
 - Notas/documentos de texto locales vinculables a proyectos, con edición y eliminación.
@@ -28,7 +28,7 @@ Centro de control personal para Android, desarrollado con Kotlin, Jetpack Compos
 - JG Hub genera comandos ADB; no establece por sí misma una conexión ADB ni ejecuta comandos en la TV.
 - El generador de prompts no llama a modelos de IA ni transmite información.
 - Los datos permanecen en la base local de la aplicación. No se requieren cuentas ni servicios de pago.
-- Los archivos adjuntos se referencian mediante URI del proveedor de almacenamiento. Si el archivo original se mueve o elimina, el enlace puede dejar de funcionar. Las copias JSON no contienen los archivos adjuntos ni los transfieren a otro dispositivo.
+- Los archivos adjuntos se referencian mediante URI del proveedor de almacenamiento. Si el archivo original se mueve o elimina, el enlace puede dejar de funcionar. Las copias JSON no contienen los archivos adjuntos ni los transfieren a otro dispositivo. Al restaurar una copia, las referencias a adjuntos existentes se eliminan junto con las notas anteriores; los archivos originales no se borran.
 
 ## Dispositivos de referencia
 
