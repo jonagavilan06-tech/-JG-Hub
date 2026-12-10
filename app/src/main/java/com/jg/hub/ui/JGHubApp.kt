@@ -253,8 +253,8 @@ private fun ProjectCard(project: ProjectEntity, onEdit: () -> Unit, onDelete: ()
         Column(Modifier.padding(16.dp)) {
             Text(project.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             if (project.description.isNotBlank()) Text(project.description)
-            Text("Estado: \${project.status}", style = MaterialTheme.typography.labelMedium)
-            if (project.objective.isNotBlank()) Text("Objetivo: \${project.objective}")
+            Text("Estado: ${project.status}", style = MaterialTheme.typography.labelMedium)
+            if (project.objective.isNotBlank()) Text("Objetivo: ${project.objective}")
             if (projectUrl.isNotBlank()) {
                 Text(projectUrl, style = MaterialTheme.typography.bodySmall)
                 TextButton(
