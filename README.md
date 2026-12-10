@@ -19,7 +19,7 @@ Centro de control personal para Android, desarrollado con Kotlin, Jetpack Compos
 - Generación de comandos para instalación de APK individual o por lote desde Termux.
 - Copias de seguridad JSON para proyectos, notas, tareas, problemas e historial técnico, con lectura consistente dentro de una transacción, validación del contenido generado antes de exportar, validador independiente y pruebas unitarias de formato, versión, colecciones obligatorias, IDs duplicados, nombres vacíos, elementos inválidos y referencias incorrectas en todas las colecciones vinculadas; límite de 25 MB y restauración transaccional. Los archivos adjuntos no se incluyen en el JSON y siguen en el almacenamiento original del teléfono.
 - Tema oscuro/claro persistente.
-- Base de datos local Room y migraciones versionadas de la 1 a la 5, con prueba instrumentada de actualización desde una base v1 que verifica conservación de proyectos, creación de tablas y borrado en cascada de adjuntos.
+- Base de datos local Room y migraciones versionadas de la 1 a la 5, con prueba automatizada Robolectric (sin emulador) de actualización desde una base v1 que verifica conservación de proyectos, creación de tablas y borrado en cascada de adjuntos.
 - Esquemas de Room exportados durante CI y publicados como artefacto para conservar la definición de la base de datos de cada compilación.
 
 ## Límites importantes
