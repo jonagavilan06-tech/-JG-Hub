@@ -34,6 +34,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.jg.hub.data.HubDatabase
 import com.jg.hub.data.TechnicalRecordEntity
+import com.jg.hub.data.TaskEntity
+import com.jg.hub.data.FoundIssueEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -360,6 +362,119 @@ REGLAS DE EJECUCIÓN:
                     Text(prompt)
                     TextButton(onClick = { clipboard.setText(AnnotatedString(prompt)) }) {
                         Text("Copiar prompt")
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+fun TaskIssueScreen(database: HubDatabase, onBack: () -> Unit) {
+    val tasks by database.taskDao().observeAll().collectAsState(initial = emptyList())
+    val issues by database.foundIssueDao().observeAll().collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    var showingIssues by remember { mutableStateOf(false) }
+    var title by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var priority by remember { mutableStateOf("Normal") }
+    var solution by remember { mutableStateOf("") }
+
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        ToolHeader("Tareas y problemas", onBack)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { showingIssues = false }) { Text("Tareas (${tasks.size})") }
+            Button(onClick = { showingIssues = true }) { Text("Problemas (${issues.size})") }
+        }
+        Text(if (showingIssues) "Registrar problema" else "Crear tarea", style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(title, { title = it }, label = { Text(if (showingIssues) "Problema" else "Tarea") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(description, { description = it }, label = { Text("Descripción") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+        if (showingIssues) {
+            OutlinedTextField(priority, { priority = it }, label = { Text("Gravedad: Crítica / Alta / Media / Baja") }, modifier = Modifier.fillMaxWidth())
+        } else {
+            OutlinedTextField(priority, { priority = it }, label = { Text("Prioridad: Alta / Normal / Baja") }, modifier = Modifier.fillMaxWidth())
+        }
+        Button(
+            enabled = title.isNotBlank(),
+            onClick = {
+                scope.launch {
+                    if (showingIssues) {
+                        database.foundIssueDao().insert(
+                            FoundIssueEntity(
+                                title = title.trim(),
+                                description = description.trim(),
+                                severity = priority.trim().ifBlank { "Media" }
+                            )
+                        )
+                    } else {
+                        database.taskDao().insert(
+                            TaskEntity(
+                                title = title.trim(),
+                                description = description.trim(),
+                                priority = priority.trim().ifBlank { "Normal" }
+                            )
+                        )
+                    }
+                    title = ""
+                    description = ""
+                    priority = if (showingIssues) "Media" else "Normal"
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (showingIssues) "Guardar problema" else "Guardar tarea") }
+
+        if (showingIssues) {
+            Text("Problemas registrados", style = MaterialTheme.typography.titleLarge)
+            issues.forEach { issue ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(issue.title, style = MaterialTheme.typography.titleMedium)
+                        Text("Gravedad: ${issue.severity} · Estado: ${issue.status}")
+                        if (issue.description.isNotBlank()) Text(issue.description)
+                        if (issue.solution.isNotBlank()) Text("Solución: ${issue.solution}")
+                        OutlinedTextField(
+                            value = solution,
+                            onValueChange = { solution = it },
+                            label = { Text("Solución para ${issue.title}") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row {
+                            TextButton(onClick = {
+                                scope.launch {
+                                    database.foundIssueDao().resolve(issue.id, "Resuelto", solution.trim())
+                                    solution = ""
+                                }
+                            }) { Text("Marcar resuelto") }
+                            TextButton(onClick = { scope.launch { database.foundIssueDao().deleteById(issue.id) } }) {
+                                Text("Eliminar")
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            Text("Tareas registradas", style = MaterialTheme.typography.titleLarge)
+            tasks.forEach { task ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(task.title, style = MaterialTheme.typography.titleMedium)
+                        Text("Prioridad: ${task.priority} · Estado: ${task.status}")
+                        if (task.description.isNotBlank()) Text(task.description)
+                        Row {
+                            TextButton(onClick = {
+                                scope.launch { database.taskDao().updateStatus(task.id, "En curso") }
+                            }) { Text("En curso") }
+                            TextButton(onClick = {
+                                scope.launch { database.taskDao().updateStatus(task.id, "Completada") }
+                            }) { Text("Completar") }
+                            TextButton(onClick = {
+                                scope.launch { database.taskDao().deleteById(task.id) }
+                            }) { Text("Eliminar") }
+                        }
                     }
                 }
             }
