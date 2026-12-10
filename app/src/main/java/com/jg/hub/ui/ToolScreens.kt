@@ -264,6 +264,42 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
     var selectedAndroidApi by remember { mutableStateOf(24) }
     var downgradePlan by remember { mutableStateOf<com.jg.hub.core.ApkDowngradePlan?>(null) }
     var androidVersionMenuExpanded by remember { mutableStateOf(false) }
+    var workspaceStatus by remember { mutableStateOf("Elige el APK para crear una copia de trabajo aislada.") }
+    var workspaceReport by remember { mutableStateOf<com.jg.hub.core.ApkWorkspaceReport?>(null) }
+    var workspaceLoading by remember { mutableStateOf(false) }
+    val workspacePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                workspaceLoading = true
+                workspaceStatus = "Copiando y preparando el APK en el almacenamiento privado…"
+                workspaceReport = null
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val input = context.contentResolver.openInputStream(uri)
+                            ?: error("No se pudo abrir el APK seleccionado.")
+                        val temporary = File.createTempFile("jg_workspace_input_", ".apk", context.cacheDir)
+                        try {
+                            input.use { stream ->
+                                temporary.outputStream().use { output ->
+                                    ApkFileSafety.copyLimited(stream, output, maxBytes = 200L * 1024L * 1024L)
+                                }
+                            }
+                            com.jg.hub.core.ApkBinaryWorkspace.prepare(temporary, context.filesDir)
+                        } finally {
+                            temporary.delete()
+                        }
+                    }
+                }
+                result.onSuccess {
+                    workspaceReport = it
+                    workspaceStatus = "Copia de trabajo preparada. El APK original se conserva sin modificar."
+                }.onFailure {
+                    workspaceStatus = "No se pudo preparar el espacio: ${it.message ?: "error desconocido"}"
+                }
+                workspaceLoading = false
+            }
+        }
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -355,7 +391,30 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
     ) {
         ToolHeader("Analizador APK", onBack)
         Text("El análisis se realiza en el dispositivo. No instala ni ejecuta el APK.")
-        Text("El análisis trabaja directamente sobre el APK. No necesitas el proyecto fuente; todavía no se modifica ni reconstruye el archivo.")
+        Text("El análisis trabaja directamente sobre el APK. No necesitas el proyecto fuente.")
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Espacio de trabajo binario", style = MaterialTheme.typography.titleMedium)
+                Text("Crea una copia privada del APK y extrae sus componentes con límites de seguridad. No sobrescribe el archivo original.")
+                Button(
+                    onClick = { workspacePicker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) },
+                    enabled = !workspaceLoading,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (workspaceLoading) "Preparando copia…" else "Preparar APK para modificación") }
+                Text(workspaceStatus)
+                workspaceReport?.let { prepared ->
+                    Text("Entradas procesadas: ${prepared.entryCount}")
+                    Text("Manifiesto: ${if (prepared.hasManifest) "presente" else "ausente"} · Recursos: ${if (prepared.hasResources) "presentes" else "no detectados"}")
+                    Text("DEX: ${prepared.dexFiles.size} · Bibliotecas nativas: ${prepared.nativeLibraries.size}")
+                    prepared.dexFiles.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+                    prepared.nativeLibraries.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+                    Text("SHA-256 original: ${prepared.originalSha256}", style = MaterialTheme.typography.bodySmall)
+                    Text("Carpeta privada: ${prepared.workspacePath}", style = MaterialTheme.typography.bodySmall)
+                    prepared.warnings.forEach { Text("Aviso: $it", style = MaterialTheme.typography.bodySmall) }
+                    Text("Preparación completada; todavía no se ha editado Smali/DEX ni reconstruido o firmado el APK.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
         Text("Comparar compatibilidad con:")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = { selectedDevice = "TV TOKYO (Android 7)" }) {
