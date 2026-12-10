@@ -46,7 +46,7 @@ object ApkSourceProjectScanner {
                 entryCount++
                 require(entryCount <= MAX_ENTRIES) { "El ZIP contiene demasiados archivos (límite $MAX_ENTRIES)." }
                 if (entry.isDirectory) continue
-                val name = entry.name.replace('\\\\', '/')
+                val name = entry.name.replace('\\', '/')
                 val lower = name.lowercase()
                 val isBuild = lower.endsWith("/build.gradle") || lower == "build.gradle" ||
                     lower.endsWith("/build.gradle.kts") || lower == "build.gradle.kts"
@@ -74,25 +74,25 @@ object ApkSourceProjectScanner {
                 val content = bytes.toString(Charsets.UTF_8)
                 if (isBuild) {
                     buildFiles.add(name)
-                    capture(content, Regex("""\\bminSdk(?:Version)?\\s*(?:=\\s*)?(?:\\(\\s*)?(\\d+)"""), minSdk)
-                    capture(content, Regex("""\\bcompileSdk(?:Version)?\\s*(?:=\\s*)?(\\d+)"""), compileSdk)
-                    capture(content, Regex("""\\btargetSdk(?:Version)?\\s*(?:=\\s*)?(\\d+)"""), targetSdk)
-                    capture(content, Regex("""\\bnamespace\\s*(?:=\\s*)?["']([^"']+)["']"""), namespaces)
-                    capture(content, Regex("""\\bapplicationId\\s*(?:=\\s*)?["']([^"']+)["']"""), applicationIds)
-                    Regex("""(?:implementation|api|compileOnly|runtimeOnly|kapt|ksp)\\s*(?:\\(\\s*)?["']([^"']+)["']""")
+                    capture(content, Regex("""\bminSdk(?:Version)?\s*(?:=\s*)?(?:\(\s*)?(\d+)"""), minSdk)
+                    capture(content, Regex("""\bcompileSdk(?:Version)?\s*(?:=\s*)?(\d+)"""), compileSdk)
+                    capture(content, Regex("""\btargetSdk(?:Version)?\s*(?:=\s*)?(\d+)"""), targetSdk)
+                    capture(content, Regex("""\bnamespace\s*(?:=\s*)?["']([^"']+)["']"""), namespaces)
+                    capture(content, Regex("""\bapplicationId\s*(?:=\s*)?["']([^"']+)["']"""), applicationIds)
+                    Regex("""(?:implementation|api|compileOnly|runtimeOnly|kapt|ksp)\s*(?:\(\s*)?["']([^"']+)["']""")
                         .findAll(content).forEach { dependencies.add(it.groupValues[1]) }
                 }
                 if (isManifest) {
                     manifests.add(name)
-                    capture(content, Regex("""\\bpackage\\s*=\\s*["']([^"']+)["']"""), applicationIds)
+                    capture(content, Regex("""\bpackage\s*=\s*["']([^"']+)["']"""), applicationIds)
                 }
                 if (isSource) {
                     sourceCount++
                     listOf(
-                        "NotificationChannel" to Regex("""\\bNotificationChannel\\b"""),
-                        "createNotificationChannel" to Regex("""\\bcreateNotificationChannel\\b"""),
-                        "PictureInPictureParams" to Regex("""\\bPictureInPictureParams\\b"""),
-                        "LocaleList" to Regex("""\\bLocaleList\\b""")
+                        "NotificationChannel" to Regex("""\bNotificationChannel\b"""),
+                        "createNotificationChannel" to Regex("""\bcreateNotificationChannel\b"""),
+                        "PictureInPictureParams" to Regex("""\bPictureInPictureParams\b"""),
+                        "LocaleList" to Regex("""\bLocaleList\b""")
                     ).forEach { (label, pattern) ->
                         val count = pattern.findAll(content).count()
                         if (count > 0) apiReferences[label] = (apiReferences[label] ?: 0) + count
