@@ -216,6 +216,7 @@ private suspend fun buildBackup(database: HubDatabase): String = database.withTr
                 .put("conclusion", r.conclusion).put("evidenceType", r.evidenceType).put("createdAt", r.createdAt))
         }
     })
+    BackupValidator.validate(root)
     root.toString(2)
 }
 
