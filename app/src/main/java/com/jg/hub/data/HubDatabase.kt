@@ -13,9 +13,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TechnicalRecordEntity::class,
         TaskEntity::class,
         FoundIssueEntity::class,
-        ProjectNoteEntity::class
+        ProjectNoteEntity::class,
+        ProjectAttachmentEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class HubDatabase : RoomDatabase() {
@@ -24,6 +25,7 @@ abstract class HubDatabase : RoomDatabase() {
     abstract fun taskDao(): TaskDao
     abstract fun foundIssueDao(): FoundIssueDao
     abstract fun projectNoteDao(): ProjectNoteDao
+    abstract fun projectAttachmentDao(): ProjectAttachmentDao
 
     companion object {
         @Volatile
@@ -102,6 +104,27 @@ abstract class HubDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS project_attachments (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        noteId INTEGER NOT NULL,
+                        displayName TEXT NOT NULL,
+                        mimeType TEXT NOT NULL,
+                        uri TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        FOREIGN KEY(noteId) REFERENCES project_notes(id) ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_project_attachments_noteId ON project_attachments(noteId)"
+                )
+            }
+        }
+
         fun getInstance(context: Context): HubDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -109,7 +132,7 @@ abstract class HubDatabase : RoomDatabase() {
                     HubDatabase::class.java,
                     "jg_hub.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { INSTANCE = it }
             }
