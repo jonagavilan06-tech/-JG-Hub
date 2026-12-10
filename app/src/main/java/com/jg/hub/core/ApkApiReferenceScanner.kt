@@ -73,7 +73,7 @@ object ApkApiReferenceScanner {
             while (entries.hasMoreElements()) {
                 val entry = entries.nextElement()
                 if (entry.name != "classes.dex" &&
-                    !entry.name.matches(Regex("classes[2-9][0-9]*\\.dex"))
+                    !entry.name.matches(Regex("classes(?:[2-9][0-9]*|1[0-9]+)\\.dex"))
                 ) continue
                 if (scanned >= MAX_DEX_FILES) {
                     warnings += "Se alcanzó el límite de $MAX_DEX_FILES archivos DEX."

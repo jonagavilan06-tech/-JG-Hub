@@ -261,6 +261,7 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
     var loading by remember { mutableStateOf(false) }
     var selectedDevice by remember { mutableStateOf("TV TOKYO (Android 7)") }
     var selectedAndroidApi by remember { mutableStateOf(24) }
+    var downgradePlan by remember { mutableStateOf<com.jg.hub.core.ApkDowngradePlan?>(null) }
     var androidVersionMenuExpanded by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -420,6 +421,46 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
                         }
                     }
 
+                    Button(
+                        onClick = {
+                            downgradePlan = com.jg.hub.core.ApkDowngradePlanner.create(
+                                declaredMinSdk = apk.minSdk,
+                                desiredApi = selectedAndroidApi,
+                                knownRequirements = apk.apiAnalysis.knownRequirements,
+                                nativeAbis = apk.architectures,
+                                deviceAbis = if (selectedDevice.startsWith("TV")) {
+                                    listOf("armeabi-v7a")
+                                } else {
+                                    android.os.Build.SUPPORTED_ABIS.toList()
+                                }
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Ejecutar disminución de versión") }
+                    downgradePlan?.let { plan ->
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("Resultado de disminución de versión", style = MaterialTheme.typography.titleMedium)
+                                Text(plan.status, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                                Text(plan.summary)
+                                Text("Bloqueos API conocidos: ${plan.apiBlockers.size}")
+                                plan.apiBlockers.forEach { blocker ->
+                                    Text("• ${blocker.owner.substringAfterLast('/').removeSuffix(";")}.${blocker.methodName}: API ${blocker.introducedApi} (${blocker.androidRelease})")
+                                }
+                                if (plan.apiBlockers.isEmpty()) {
+                                    Text("No se encontraron bloqueos en el catálogo parcial de APIs.")
+                                }
+                                Text("Compatibilidad ABI: ${if (plan.abiCompatible == true) "coincide" else if (plan.abiCompatible == false) "no coincide" else "no verificable"}")
+                                plan.actions.forEachIndexed { index, action ->
+                                    Text("${index + 1}. $action")
+                                }
+                                Text(
+                                    "No se modificó el APK. Este botón ejecuta el diagnóstico y prepara el plan; todavía no reconstruye ni firma el archivo. Para adaptar llamadas DEX de forma segura se necesita localizar sus métodos de uso y aplicar sustituciones verificadas; bajar únicamente minSdk podría producir cierres o errores al ejecutar.",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                    }
                     Text("Referencias a APIs Android detectadas", style = MaterialTheme.typography.titleMedium)
                     Text("DEX analizados: ${apk.apiAnalysis.scannedDexFiles} · Referencias de framework: ${apk.apiAnalysis.androidFrameworkMethodReferences}")
                     if (apk.apiAnalysis.knownRequirements.isEmpty()) {
