@@ -2,7 +2,7 @@
 
 Centro de control personal para Android, desarrollado con Kotlin, Jetpack Compose y Room.
 
-## Versión 0.4.1 — funciones implementadas
+## Versión 0.4.2 — funciones implementadas
 
 - Panel principal con alta, edición y eliminación de proyectos, y apertura de enlaces web HTTP/HTTPS desde cada tarjeta.
 - Precarga local de los proyectos personales conocidos al iniciar por primera vez.
@@ -23,7 +23,7 @@ Centro de control personal para Android, desarrollado con Kotlin, Jetpack Compos
 
 ## Límites importantes
 
-- El analizador APK no instala ni ejecuta aplicaciones.
+- El analizador APK no instala ni ejecuta aplicaciones. Rechaza archivos mayores de 200 MB y elimina el archivo temporal al finalizar el análisis.
 - La compatibilidad calculada es preliminar: comprobar minSdk y ABI no garantiza que una aplicación funcione en el dispositivo. No analiza servicios externos, dependencias propietarias, restricciones del fabricante ni comportamiento en ejecución.
 - JG Hub genera comandos ADB; no establece por sí misma una conexión ADB ni ejecuta comandos en la TV.
 - El generador de prompts no llama a modelos de IA ni transmite información.
