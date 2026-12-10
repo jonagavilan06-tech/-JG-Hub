@@ -13,6 +13,10 @@ Centro de control personal para Android, desarrollado con Kotlin, Jetpack Compos
 - Evaluación preliminar de SDK y ABI para TV TOKYO (Android 7/API 24/armeabi-v7a) y Redmi 12C (Android 14/API 34/arm64-v8a y armeabi-v7a).
 - Generador de comandos ADB para Termux con validación de IPv4, puerto y nombre de paquete.
 - Generador de prompts técnicos a partir de la información que introduce el usuario.
+- Importación y análisis local de inventarios de paquetes pegados desde ADB.
+- Generación de comandos para instalación de APK individual o por lote desde Termux.
+- Copias de seguridad JSON para proyectos, tareas, problemas e historial técnico, con restauración transaccional.
+- Tema oscuro/claro persistente.
 - Base de datos local Room y migraciones versionadas.
 
 ## Límites importantes
