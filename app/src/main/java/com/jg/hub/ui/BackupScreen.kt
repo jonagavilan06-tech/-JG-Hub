@@ -26,6 +26,7 @@ import androidx.room.withTransaction
 import com.jg.hub.data.FoundIssueEntity
 import com.jg.hub.data.HubDatabase
 import com.jg.hub.data.ProjectEntity
+import com.jg.hub.data.ProjectNoteEntity
 import com.jg.hub.data.TaskEntity
 import com.jg.hub.data.TechnicalRecordEntity
 import kotlinx.coroutines.Dispatchers
@@ -39,7 +40,7 @@ import org.json.JSONObject
 fun BackupScreen(database: HubDatabase, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var status by remember { mutableStateOf("Las copias incluyen proyectos, tareas, problemas e historial técnico.") }
+    var status by remember { mutableStateOf("Las copias incluyen proyectos, notas, tareas, problemas e historial técnico.") }
     var busy by remember { mutableStateOf(false) }
 
     val exportPicker = rememberLauncherForActivityResult(
@@ -94,7 +95,7 @@ fun BackupScreen(database: HubDatabase, onBack: () -> Unit) {
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Exportar", style = MaterialTheme.typography.titleMedium)
-                Text("Guarda proyectos, tareas, problemas e historial técnico en el almacenamiento que elijas.")
+                Text("Guarda proyectos, notas, tareas, problemas e historial técnico en el almacenamiento que elijas.")
                 Button(
                     enabled = !busy,
                     onClick = { exportPicker.launch("jg-hub-backup.json") },
@@ -122,6 +123,7 @@ private suspend fun buildBackup(database: HubDatabase): String {
     val tasks = database.taskDao().observeAll().first()
     val issues = database.foundIssueDao().observeAll().first()
     val records = database.technicalRecordDao().observeAll().first()
+    val notes = database.projectNoteDao().observeAll().first()
 
     val root = JSONObject()
         .put("format", "jg-hub-backup")
@@ -153,6 +155,14 @@ private suspend fun buildBackup(database: HubDatabase): String {
                 .put("createdAt", i.createdAt).put("updatedAt", i.updatedAt))
         }
     })
+    root.put("notes", JSONArray().apply {
+        notes.forEach { n ->
+            put(JSONObject()
+                .put("id", n.id).put("projectId", n.projectId ?: JSONObject.NULL)
+                .put("title", n.title).put("content", n.content)
+                .put("createdAt", n.createdAt).put("updatedAt", n.updatedAt))
+        }
+    })
     root.put("technicalRecords", JSONArray().apply {
         records.forEach { r ->
             put(JSONObject()
@@ -174,11 +184,13 @@ private suspend fun restoreBackup(database: HubDatabase, rawJson: String) {
     val tasks = root.optJSONArray("tasks") ?: JSONArray()
     val issues = root.optJSONArray("issues") ?: JSONArray()
     val records = root.optJSONArray("technicalRecords") ?: JSONArray()
+    val notes = root.optJSONArray("notes") ?: JSONArray()
 
     database.withTransaction {
         database.taskDao().deleteAll()
         database.foundIssueDao().deleteAll()
         database.technicalRecordDao().deleteAll()
+        database.projectNoteDao().deleteAll()
         database.projectDao().deleteAll()
 
         for (index in 0 until projects.length()) {
@@ -215,6 +227,19 @@ private suspend fun restoreBackup(database: HubDatabase, rawJson: String) {
                     solution = i.optString("solution"),
                     createdAt = i.optLong("createdAt", System.currentTimeMillis()),
                     updatedAt = i.optLong("updatedAt", System.currentTimeMillis())
+                )
+            )
+        }
+        for (index in 0 until notes.length()) {
+            val n = notes.getJSONObject(index)
+            database.projectNoteDao().insert(
+                ProjectNoteEntity(
+                    id = n.optLong("id"),
+                    projectId = n.optNullableLong("projectId"),
+                    title = n.getString("title"),
+                    content = n.optString("content"),
+                    createdAt = n.optLong("createdAt", System.currentTimeMillis()),
+                    updatedAt = n.optLong("updatedAt", System.currentTimeMillis())
                 )
             )
         }
