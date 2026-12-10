@@ -103,6 +103,32 @@ class BackupValidatorTest {
     }
 
     @Test
+    fun rejectsBlankTitlesInLinkedCollections() {
+        val cases = listOf(
+            "tasks" to JSONObject().put("id", 1).put("title", " "),
+            "issues" to JSONObject().put("id", 2).put("title", ""),
+            "technicalRecords" to JSONObject().put("id", 3).put("title", "  "),
+            "notes" to JSONObject().put("id", 4).put("title", "")
+        )
+
+        cases.forEach { (collection, item) ->
+            val root = validBackup()
+            root.getJSONArray(collection).put(item)
+            assertRejected(root, "sin title")
+        }
+    }
+
+    @Test
+    fun rejectsMalformedProjectReference() {
+        val root = validBackup()
+        root.getJSONArray("projects").put(JSONObject().put("id", 1).put("name", "Proyecto"))
+        root.getJSONArray("tasks").put(
+            JSONObject().put("id", 2).put("title", "Tarea").put("projectId", "no-es-un-id")
+        )
+        assertRejected(root, "referencia a proyecto")
+    }
+
+    @Test
     fun rejectsNonObjectItemsInsideCollections() {
         val root = validBackup()
         root.getJSONArray("notes").put("nota inválida")
