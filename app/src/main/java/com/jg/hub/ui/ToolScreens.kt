@@ -39,7 +39,6 @@ import com.jg.hub.core.AdbCommandBuilder
 import com.jg.hub.core.ApkCompatibility
 import com.jg.hub.core.ApkFileSafety
 import com.jg.hub.core.ApkTargetCompatibility
-import com.jg.hub.core.ApkSourceProjectScanner
 import com.jg.hub.core.PackageInventoryParser
 import com.jg.hub.data.HubDatabase
 import com.jg.hub.data.TechnicalRecordEntity
@@ -250,7 +249,8 @@ private data class ApkReport(
     val architectures: List<String>,
     val certificateSha256: String,
     val featureFindings: List<com.jg.hub.core.ApkFeatureFinding>,
-    val apiAnalysis: com.jg.hub.core.ApkApiAnalysis
+    val apiAnalysis: com.jg.hub.core.ApkApiAnalysis,
+    val callSiteAnalysis: com.jg.hub.core.ApkDexCallSiteAnalysis
 )
 
 @Composable
@@ -264,9 +264,6 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
     var selectedAndroidApi by remember { mutableStateOf(24) }
     var downgradePlan by remember { mutableStateOf<com.jg.hub.core.ApkDowngradePlan?>(null) }
     var androidVersionMenuExpanded by remember { mutableStateOf(false) }
-    var sourceProjectReport by remember { mutableStateOf<com.jg.hub.core.ApkSourceProjectReport?>(null) }
-    var sourceProjectStatus by remember { mutableStateOf("Opcional: importa el ZIP del proyecto fuente para analizar su código.") }
-    var sourceProjectLoading by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -306,6 +303,7 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
                         }
                         val featureFindings = com.jg.hub.core.ApkFeatureScanner.scan(apkFile)
                         val apiAnalysis = com.jg.hub.core.ApkApiReferenceScanner.scan(apkFile)
+                        val callSiteAnalysis = com.jg.hub.core.ApkDexCallSiteScanner.scan(apkFile, apiAnalysis.knownRequirements)
                         val signatureBytes = if (android.os.Build.VERSION.SDK_INT >= 28) {
                             packageInfo.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
                         } else {
@@ -332,7 +330,8 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
                             architectures = architectures.toList().sorted(),
                             certificateSha256 = certHash,
                             featureFindings = featureFindings,
-                            apiAnalysis = apiAnalysis
+                            apiAnalysis = apiAnalysis,
+                            callSiteAnalysis = callSiteAnalysis
                         )
                         } finally {
                             apkFile.delete()
@@ -350,72 +349,13 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
         }
     }
 
-    val sourceProjectPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) {
-            scope.launch {
-                sourceProjectLoading = true
-                sourceProjectStatus = "Analizando proyecto fuente…"
-                sourceProjectReport = null
-                val result = withContext(Dispatchers.IO) {
-                    runCatching {
-                        val archive = File.createTempFile("jg_hub_source_", ".zip", context.cacheDir)
-                        try {
-                            context.contentResolver.openInputStream(uri).use { input ->
-                                requireNotNull(input) { "No se pudo abrir el ZIP seleccionado." }
-                                archive.outputStream().use { output ->
-                                    ApkFileSafety.copyLimited(input, output, maxBytes = 50L * 1024L * 1024L)
-                                }
-                            }
-                            ApkSourceProjectScanner.scan(archive)
-                        } finally {
-                            archive.delete()
-                        }
-                    }
-                }
-                result.onSuccess {
-                    sourceProjectReport = it
-                    sourceProjectStatus = "Análisis del proyecto fuente completado."
-                }.onFailure {
-                    sourceProjectStatus = "No se pudo analizar el ZIP: ${it.message ?: "error desconocido"}"
-                }
-                sourceProjectLoading = false
-            }
-        }
-    }
-
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         ToolHeader("Analizador APK", onBack)
         Text("El análisis se realiza en el dispositivo. No instala ni ejecuta el APK.")
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Proyecto fuente: preparación para adaptación real", style = MaterialTheme.typography.titleMedium)
-                Text("Importa un ZIP del proyecto Android (debe contener build.gradle o build.gradle.kts, app/src y AndroidManifest.xml).")
-                Button(
-                    onClick = { sourceProjectPicker.launch(arrayOf("application/zip", "application/octet-stream")) },
-                    enabled = !sourceProjectLoading,
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(if (sourceProjectLoading) "Analizando proyecto…" else "Importar ZIP del proyecto fuente") }
-                Text(sourceProjectStatus)
-                sourceProjectReport?.let { source ->
-                    Text("Archivos Gradle: ${source.buildFiles.size} · Manifiestos: ${source.manifestFiles.size} · Archivos Kotlin/Java: ${source.sourceFileCount}")
-                    Text("minSdk: ${source.minSdkValues.ifEmpty { listOf("No detectado") }.joinToString()}")
-                    Text("compileSdk: ${source.compileSdkValues.ifEmpty { listOf("No detectado") }.joinToString()} · targetSdk: ${source.targetSdkValues.ifEmpty { listOf("No detectado") }.joinToString()}")
-                    Text("Namespace: ${source.namespaces.ifEmpty { listOf("No detectado") }.joinToString()}")
-                    Text("Application ID / paquete: ${source.applicationIds.ifEmpty { listOf("No detectado") }.joinToString()}")
-                    Text("Dependencias detectadas: ${source.dependencies.size}")
-                    source.dependencies.take(20).forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
-                    if (source.detectedApiReferences.isNotEmpty()) {
-                        Text("Referencias de APIs en el código fuente:")
-                        source.detectedApiReferences.forEach { (name, count) -> Text("• $name: $count") }
-                    }
-                    source.warnings.forEach { Text("Aviso: $it", style = MaterialTheme.typography.bodySmall) }
-                    Text("Este paso inspecciona el proyecto; todavía no cambia archivos ni genera otra APK. La adaptación se hará sobre una copia y requerirá una compilación y pruebas.", style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
+        Text("El análisis trabaja directamente sobre el APK. No necesitas el proyecto fuente; todavía no se modifica ni reconstruye el archivo.")
         Text("Comparar compatibilidad con:")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = { selectedDevice = "TV TOKYO (Android 7)" }) {
@@ -525,6 +465,21 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
                             }
                         }
                     }
+                    Text("Métodos de la aplicación que llaman APIs detectadas", style = MaterialTheme.typography.titleMedium)
+                    Text("Llamadas localizadas dentro del DEX: ${apk.callSiteAnalysis.callSites.size}")
+                    apk.callSiteAnalysis.callSites.forEach { call ->
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("${call.callerClass.substringAfterLast('/').removeSuffix(";")}.${call.callerMethod}", style = MaterialTheme.typography.titleSmall)
+                                Text("Llama a ${call.targetOwner.substringAfterLast('/').removeSuffix(";")}.${call.targetMethod}")
+                                Text("Disponible desde API ${call.introducedApi} (${call.androidRelease})", style = MaterialTheme.typography.bodySmall)
+                                Text("Firma: ${call.callerSignature}", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                    apk.callSiteAnalysis.warnings.forEach { warning ->
+                        Text("Aviso de análisis de métodos: $warning", style = MaterialTheme.typography.bodySmall)
+                    }
                     Text("Referencias a APIs Android detectadas", style = MaterialTheme.typography.titleMedium)
                     Text("DEX analizados: ${apk.apiAnalysis.scannedDexFiles} · Referencias de framework: ${apk.apiAnalysis.androidFrameworkMethodReferences}")
                     if (apk.apiAnalysis.knownRequirements.isEmpty()) {
@@ -588,7 +543,7 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
                     }
                 }
             }
-            Text("Este análisis no modifica ni desbloquea compras. La siguiente etapa añadirá edición autorizada de proyectos propios con código fuente o configuración de prueba.")
+            Text("Este análisis no modifica ni desbloquea compras. La siguiente etapa será preparar modificaciones binarias controladas sobre una copia del APK; localizar un método no significa que ya se haya modificado.")
         }
     }
 }
