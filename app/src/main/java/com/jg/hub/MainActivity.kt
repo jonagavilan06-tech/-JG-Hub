@@ -20,13 +20,45 @@ class MainActivity : ComponentActivity() {
         val database = HubDatabase.getInstance(applicationContext)
         lifecycleScope.launch {
             if (database.projectDao().count() == 0) {
-                database.projectDao().insert(
+                val initialProjects = listOf(
                     ProjectEntity(
                         name = "JG Hub",
                         description = "Centro de control personal y herramientas técnicas.",
-                        status = "Activo"
+                        objective = "Centralizar proyectos, análisis APK, herramientas TV e historial técnico.",
+                        status = "Activo",
+                        githubUrl = "https://github.com/jonagavilan06-tech/-JG-Hub"
+                    ),
+                    ProjectEntity(
+                        name = "J CREATION",
+                        description = "Creador de personajes y vídeos con consistencia visual.",
+                        objective = "Crear personajes y escenas con estilos 2D, 3D, anime y cómic.",
+                        status = "Registrado",
+                        githubUrl = "https://j-creation.pages.dev"
+                    ),
+                    ProjectEntity(
+                        name = "JG Launcher",
+                        description = "Launcher Android personal con favoritos, reloj y fondos personalizados.",
+                        status = "Registrado",
+                        githubUrl = "https://github.com/jonagavilan07-crypto/JG-Launcher"
+                    ),
+                    ProjectEntity(
+                        name = "Jota Configuraciones",
+                        description = "Herramientas de administración y mantenimiento para Android TV.",
+                        status = "Registrado",
+                        githubUrl = "https://github.com/jonagavilan07-crypto/Jota-Configuraciones"
+                    ),
+                    ProjectEntity(
+                        name = "JG TV Bridge",
+                        description = "Puente de comunicación y control entre el teléfono y la TV.",
+                        status = "Registrado"
+                    ),
+                    ProjectEntity(
+                        name = "JG Blur Racing",
+                        description = "Proyecto de carreras Android para teléfonos.",
+                        status = "Registrado"
                     )
                 )
+                initialProjects.forEach { database.projectDao().insert(it) }
             }
         }
 
