@@ -20,6 +20,9 @@ interface FoundIssueDao {
     @Query("UPDATE found_issues SET status = :status, solution = :solution, updatedAt = :updatedAt WHERE id = :issueId")
     suspend fun resolve(issueId: Long, status: String, solution: String, updatedAt: Long = System.currentTimeMillis())
 
+    @Query("DELETE FROM found_issues")
+    suspend fun deleteAll()
+
     @Query("DELETE FROM found_issues WHERE id = :issueId")
     suspend fun deleteById(issueId: Long)
 }
