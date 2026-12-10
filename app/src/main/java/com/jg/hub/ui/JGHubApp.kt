@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
@@ -45,7 +46,7 @@ import com.jg.hub.data.HubDatabase
 import com.jg.hub.data.ProjectEntity
 import kotlinx.coroutines.launch
 
-private enum class HubScreen { HOME, APK, TV, HISTORY, PROMPTS }
+private enum class HubScreen { HOME, APK, TV, HISTORY, PROMPTS, TRACKER }
 
 @Composable
 fun JGHubApp(database: HubDatabase) {
@@ -55,6 +56,7 @@ fun JGHubApp(database: HubDatabase) {
         HubScreen.TV -> TvToolsScreen { currentScreen = HubScreen.HOME }
         HubScreen.HISTORY -> TechnicalHistoryScreen(database) { currentScreen = HubScreen.HOME }
         HubScreen.PROMPTS -> PromptBuilderScreen { currentScreen = HubScreen.HOME }
+        HubScreen.TRACKER -> TaskIssueScreen(database) { currentScreen = HubScreen.HOME }
         HubScreen.HOME -> HomeScreen(database) { currentScreen = it }
     }
 }
@@ -89,6 +91,7 @@ private fun HomeScreen(database: HubDatabase, onOpen: (HubScreen) -> Unit) {
                 ToolCard(Icons.Default.Apps, "Analizador APK", "Lee SDK, versión, permisos, ABI y certificado.") { onOpen(HubScreen.APK) }
                 ToolCard(Icons.Default.Devices, "Herramientas TV", "Genera comandos ADB seguros para Termux.") { onOpen(HubScreen.TV) }
                 ToolCard(Icons.Default.History, "Historial técnico", "Guarda resultados, hechos, hipótesis y conclusiones.") { onOpen(HubScreen.HISTORY) }
+                ToolCard(Icons.Default.BugReport, "Tareas y problemas", "Organiza pendientes, prioridades, errores y soluciones.") { onOpen(HubScreen.TRACKER) }
                 ToolCard(Icons.Default.Code, "Generador de prompts", "Construye instrucciones técnicas estructuradas.") { onOpen(HubScreen.PROMPTS) }
             }
             item {
