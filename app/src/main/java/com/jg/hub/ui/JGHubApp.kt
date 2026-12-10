@@ -92,6 +92,7 @@ private fun HomeScreen(
     val scope = rememberCoroutineScope()
     var showAddProject by remember { mutableStateOf(false) }
     var editingProject by remember { mutableStateOf<ProjectEntity?>(null) }
+    var deletingProject by remember { mutableStateOf<ProjectEntity?>(null) }
 
     Scaffold(
         floatingActionButton = {
@@ -139,16 +140,7 @@ private fun HomeScreen(
                     ProjectCard(
                         project = project,
                         onEdit = { editingProject = project },
-                        onDelete = {
-                            scope.launch {
-                                database.withTransaction {
-                                    database.taskDao().deleteByProjectId(project.id)
-                                    database.foundIssueDao().deleteByProjectId(project.id)
-                                    database.technicalRecordDao().deleteByProjectId(project.id)
-                                    database.projectDao().deleteById(project.id)
-                                }
-                            }
-                        }
+                        onDelete = { deletingProject = project }
                     )
                 }
             }
@@ -172,6 +164,32 @@ private fun HomeScreen(
                     )
                     showAddProject = false
                 }
+            }
+        )
+    }
+
+    deletingProject?.let { project ->
+        AlertDialog(
+            onDismissRequest = { deletingProject = null },
+            title = { Text("Eliminar proyecto") },
+            text = {
+                Text("Se eliminará ${project.name} y también sus tareas, problemas e historial técnico asociados. Esta acción no se puede deshacer.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        database.withTransaction {
+                            database.taskDao().deleteByProjectId(project.id)
+                            database.foundIssueDao().deleteByProjectId(project.id)
+                            database.technicalRecordDao().deleteByProjectId(project.id)
+                            database.projectDao().deleteById(project.id)
+                        }
+                        deletingProject = null
+                    }
+                }) { Text("Eliminar todo") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingProject = null }) { Text("Cancelar") }
             }
         )
     }
