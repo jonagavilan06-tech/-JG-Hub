@@ -160,7 +160,6 @@ fun BackupScreen(database: HubDatabase, onBack: () -> Unit) {
             }
         )
     }
-    releaseAttachmentPermissionsIfUnused(context, database, previousAttachments.map { it.uri })
 }
 
 private suspend fun buildBackup(database: HubDatabase): String = database.withTransaction {
@@ -324,4 +323,5 @@ private suspend fun restoreBackup(context: android.content.Context, database: Hu
             )
         }
     }
+    releaseAttachmentPermissionsIfUnused(context, database, previousAttachments.map { it.uri })
 }
