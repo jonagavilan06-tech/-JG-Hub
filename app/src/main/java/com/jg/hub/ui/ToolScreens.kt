@@ -46,6 +46,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.zip.ZipFile
 
 @Composable
@@ -119,6 +122,7 @@ fun TechnicalHistoryScreen(database: HubDatabase, onBack: () -> Unit) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(record.title, style = MaterialTheme.typography.titleMedium)
                     Text("${record.category} · ${record.evidenceType}")
+                    Text(SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date(record.createdAt)), style = MaterialTheme.typography.labelSmall)
                     if (record.device.isNotBlank()) Text("Dispositivo: ${record.device}")
                     Text("Resultado: ${record.result}")
                     if (record.interpretation.isNotBlank()) Text("Interpretación: ${record.interpretation}")
@@ -473,7 +477,7 @@ fun TaskIssueScreen(database: HubDatabase, onBack: () -> Unit) {
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var priority by remember { mutableStateOf("Normal") }
-    var solution by remember { mutableStateOf("") }
+    var issueSolutions by remember { mutableStateOf<Map<Long, String>>(emptyMap()) }
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
@@ -554,16 +558,16 @@ fun TaskIssueScreen(database: HubDatabase, onBack: () -> Unit) {
                         if (issue.description.isNotBlank()) Text(issue.description)
                         if (issue.solution.isNotBlank()) Text("Solución: ${issue.solution}")
                         OutlinedTextField(
-                            value = solution,
-                            onValueChange = { solution = it },
+                            value = issueSolutions[issue.id].orEmpty(),
+                            onValueChange = { value -> issueSolutions = issueSolutions + (issue.id to value) },
                             label = { Text("Solución para ${issue.title}") },
                             modifier = Modifier.fillMaxWidth()
                         )
                         Row {
                             TextButton(onClick = {
                                 scope.launch {
-                                    database.foundIssueDao().resolve(issue.id, "Resuelto", solution.trim())
-                                    solution = ""
+                                    database.foundIssueDao().resolve(issue.id, "Resuelto", issueSolutions[issue.id].orEmpty().trim())
+                                    issueSolutions = issueSolutions - issue.id
                                 }
                             }) { Text("Marcar resuelto") }
                             TextButton(onClick = { scope.launch { database.foundIssueDao().deleteById(issue.id) } }) {
