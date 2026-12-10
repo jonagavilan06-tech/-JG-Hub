@@ -321,4 +321,3 @@ private suspend fun restoreBackup(database: HubDatabase, rawJson: String) {
         }
     }
 }
-\n
