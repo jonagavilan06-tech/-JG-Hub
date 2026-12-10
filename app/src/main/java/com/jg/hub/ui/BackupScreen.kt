@@ -37,6 +37,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 
 @Composable
 fun BackupScreen(database: HubDatabase, onBack: () -> Unit) {
@@ -57,7 +59,11 @@ fun BackupScreen(database: HubDatabase, onBack: () -> Unit) {
                     withContext(Dispatchers.IO) {
                         context.contentResolver.openOutputStream(uri).use { output ->
                             requireNotNull(output) { "No se pudo crear el archivo de copia." }
-                            output.write(json.toByteArray(Charsets.UTF_8))
+                            val bytes = json.toByteArray(Charsets.UTF_8)
+                            require(bytes.size <= MAX_BACKUP_BYTES) {
+                                "La copia generada supera el límite de 25 MB."
+                            }
+                            output.write(bytes)
                             output.flush()
                         }
                     }
@@ -78,7 +84,7 @@ fun BackupScreen(database: HubDatabase, onBack: () -> Unit) {
                     val json = withContext(Dispatchers.IO) {
                         context.contentResolver.openInputStream(uri).use { input ->
                             requireNotNull(input) { "No se pudo abrir el archivo." }
-                            input.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                            readBackupText(input)
                         }
                     }
                     require(json.toByteArray(Charsets.UTF_8).size <= MAX_BACKUP_BYTES) {
@@ -212,6 +218,24 @@ private suspend fun buildBackup(database: HubDatabase): String {
 }
 
 private const val MAX_BACKUP_BYTES = 25 * 1024 * 1024
+
+private fun readBackupText(input: InputStream): String {
+    val output = ByteArrayOutputStream()
+    val buffer = ByteArray(8 * 1024)
+    var totalBytes = 0
+
+    while (true) {
+        val count = input.read(buffer)
+        if (count < 0) break
+        totalBytes += count
+        require(totalBytes <= MAX_BACKUP_BYTES) {
+            "La copia supera el límite de 25 MB."
+        }
+        output.write(buffer, 0, count)
+    }
+
+    return output.toString(Charsets.UTF_8.name())
+}
 
 private fun validateBackup(root: JSONObject) {
     require(root.optString("format") == "jg-hub-backup") {
