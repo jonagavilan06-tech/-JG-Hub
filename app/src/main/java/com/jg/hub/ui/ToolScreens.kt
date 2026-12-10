@@ -1,0 +1,368 @@
+package com.jg.hub.ui
+
+import android.content.pm.PackageManager
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
+import com.jg.hub.data.HubDatabase
+import com.jg.hub.data.TechnicalRecordEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.security.MessageDigest
+import java.util.zip.ZipFile
+
+@Composable
+fun ToolHeader(title: String, onBack: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(title, style = MaterialTheme.typography.headlineSmall)
+        TextButton(onClick = onBack) { Text("Volver") }
+    }
+}
+
+@Composable
+fun TechnicalHistoryScreen(database: HubDatabase, onBack: () -> Unit) {
+    val records by database.technicalRecordDao().observeAll().collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    var title by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("Diagnóstico") }
+    var device by remember { mutableStateOf("") }
+    var command by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf("") }
+    var interpretation by remember { mutableStateOf("") }
+    var conclusion by remember { mutableStateOf("") }
+    var evidenceType by remember { mutableStateOf("Hecho") }
+
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        ToolHeader("Historial técnico", onBack)
+        Text("Registra datos comprobados y separa hechos de hipótesis.")
+        OutlinedTextField(category, { category = it }, label = { Text("Categoría") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(title, { title = it }, label = { Text("Título del registro") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(device, { device = it }, label = { Text("Dispositivo") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(command, { command = it }, label = { Text("Comando o prueba (opcional)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(result, { result = it }, label = { Text("Resultado exacto") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+        OutlinedTextField(interpretation, { interpretation = it }, label = { Text("Interpretación") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+        OutlinedTextField(conclusion, { conclusion = it }, label = { Text("Conclusión / siguiente paso") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+        OutlinedTextField(evidenceType, { evidenceType = it }, label = { Text("Clasificación: Hecho / Hipótesis / Negativo / Pendiente") }, modifier = Modifier.fillMaxWidth())
+        Button(
+            enabled = title.isNotBlank() && result.isNotBlank(),
+            onClick = {
+                scope.launch {
+                    database.technicalRecordDao().insert(
+                        TechnicalRecordEntity(
+                            category = category.trim(),
+                            title = title.trim(),
+                            device = device.trim(),
+                            command = command.trim(),
+                            result = result.trim(),
+                            interpretation = interpretation.trim(),
+                            conclusion = conclusion.trim(),
+                            evidenceType = evidenceType.trim()
+                        )
+                    )
+                    title = ""
+                    command = ""
+                    result = ""
+                    interpretation = ""
+                    conclusion = ""
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Guardar registro") }
+
+        Spacer(Modifier.height(8.dp))
+        Text("Registros guardados: ${records.size}", style = MaterialTheme.typography.titleMedium)
+        records.forEach { record ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(record.title, style = MaterialTheme.typography.titleMedium)
+                    Text("${record.category} · ${record.evidenceType}")
+                    if (record.device.isNotBlank()) Text("Dispositivo: ${record.device}")
+                    Text("Resultado: ${record.result}")
+                    if (record.interpretation.isNotBlank()) Text("Interpretación: ${record.interpretation}")
+                    if (record.conclusion.isNotBlank()) Text("Conclusión: ${record.conclusion}")
+                    if (record.command.isNotBlank()) Text("Prueba: ${record.command}")
+                    TextButton(onClick = { scope.launch { database.technicalRecordDao().deleteById(record.id) } }) {
+                        Text("Eliminar registro")
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class ApkReport(
+    val label: String,
+    val packageName: String,
+    val versionName: String,
+    val versionCode: Long,
+    val minSdk: Int,
+    val targetSdk: Int,
+    val permissions: List<String>,
+    val architectures: List<String>,
+    val certificateSha256: String
+)
+
+@Composable
+fun ApkAnalyzerScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var report by remember { mutableStateOf<ApkReport?>(null) }
+    var status by remember { mutableStateOf("Selecciona un archivo APK para analizarlo localmente.") }
+    var loading by remember { mutableStateOf(false) }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                loading = true
+                status = "Analizando archivo…"
+                report = null
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val apkFile = File.createTempFile("jg_hub_apk_", ".apk", context.cacheDir)
+                        context.contentResolver.openInputStream(uri).use { input ->
+                            requireNotNull(input) { "No se pudo abrir el archivo seleccionado." }
+                            apkFile.outputStream().use { output -> input.copyTo(output) }
+                        }
+                        val packageInfo = context.packageManager.getPackageArchiveInfo(
+                            apkFile.absolutePath,
+                            PackageManager.GET_PERMISSIONS or PackageManager.GET_SIGNATURES
+                        ) ?: error("El archivo no es un APK válido o está dañado.")
+                        val appInfo = packageInfo.applicationInfo
+                        appInfo?.sourceDir = apkFile.absolutePath
+                        appInfo?.publicSourceDir = apkFile.absolutePath
+                        val label = appInfo?.loadLabel(context.packageManager)?.toString()
+                            ?: packageInfo.packageName
+                        val architectures = mutableSetOf<String>()
+                        ZipFile(apkFile).use { zip ->
+                            val entries = zip.entries()
+                            while (entries.hasMoreElements()) {
+                                val name = entries.nextElement().name
+                                if (name.startsWith("lib/")) {
+                                    val abi = name.removePrefix("lib/").substringBefore('/')
+                                    if (abi.isNotBlank() && abi != name) architectures.add(abi)
+                                }
+                            }
+                        }
+                        val signatureBytes = packageInfo.signatures?.firstOrNull()?.toByteArray()
+                        val certHash = signatureBytes?.let { bytes ->
+                            MessageDigest.getInstance("SHA-256").digest(bytes)
+                                .joinToString("") { "%02X".format(it) }
+                        } ?: "No disponible"
+                        ApkReport(
+                            label = label,
+                            packageName = packageInfo.packageName,
+                            versionName = packageInfo.versionName ?: "No declarada",
+                            versionCode = if (android.os.Build.VERSION.SDK_INT >= 28) {
+                                packageInfo.longVersionCode
+                            } else {
+                                @Suppress("DEPRECATION")
+                                packageInfo.versionCode.toLong()
+                            },
+                            minSdk = appInfo?.minSdkVersion ?: -1,
+                            targetSdk = appInfo?.targetSdkVersion ?: -1,
+                            permissions = packageInfo.requestedPermissions?.toList() ?: emptyList(),
+                            architectures = architectures.toList().sorted(),
+                            certificateSha256 = certHash
+                        )
+                    }
+                }
+                result.onSuccess {
+                    report = it
+                    status = "Análisis completado. Los datos proceden del APK seleccionado."
+                }.onFailure {
+                    status = "No se pudo analizar: ${it.message ?: "error desconocido"}"
+                }
+                loading = false
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        ToolHeader("Analizador APK", onBack)
+        Text("El análisis se realiza en el dispositivo. No instala ni ejecuta el APK.")
+        Button(
+            onClick = { picker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) },
+            enabled = !loading,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (loading) "Analizando…" else "Seleccionar APK") }
+        Text(status)
+        report?.let { apk ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(apk.label, style = MaterialTheme.typography.titleLarge)
+                    Text("Paquete: ${apk.packageName}")
+                    Text("Versión: ${apk.versionName} (código ${apk.versionCode})")
+                    Text("SDK mínimo: ${apk.minSdk} · SDK objetivo: ${apk.targetSdk}")
+                    Text(
+                        "Android 7 (API 24): " + when {
+                            apk.minSdk < 0 -> "No verificable"
+                            apk.minSdk > 24 -> "INCOMPATIBLE: requiere API ${apk.minSdk}"
+                            else -> "Compatible por minSdk"
+                        }
+                    )
+                    Text(
+                        "Android 14 (API 34): " + when {
+                            apk.minSdk < 0 -> "No verificable"
+                            apk.minSdk > 34 -> "INCOMPATIBLE: requiere API ${apk.minSdk}"
+                            else -> "Compatible por minSdk"
+                        }
+                    )
+                    Text("Arquitecturas nativas: ${apk.architectures.ifEmpty { listOf("Sin bibliotecas nativas detectadas") }.joinToString()}")
+                    Text("SHA-256 del certificado: ${apk.certificateSha256}")
+                }
+            }
+            Text("Permisos solicitados (${apk.permissions.size})", style = MaterialTheme.typography.titleMedium)
+            apk.permissions.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+@Composable
+fun TvToolsScreen(onBack: () -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    var ip by remember { mutableStateOf("192.168.0.5") }
+    var port by remember { mutableStateOf("5555") }
+    var packageName by remember { mutableStateOf("") }
+    var generated by remember { mutableStateOf("") }
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        ToolHeader("Herramientas TV", onBack)
+        Text("Genera comandos para ejecutarlos manualmente desde Termux. JG Hub no finge conectarse ni ejecuta ADB.")
+        OutlinedTextField(ip, { ip = it }, label = { Text("IP de la TV") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(port, { port = it }, label = { Text("Puerto ADB") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(packageName, { packageName = it }, label = { Text("Paquete (para consultar detalles)") }, modifier = Modifier.fillMaxWidth())
+        Button(onClick = {
+            generated = "adb connect ${ip.trim()}:${port.trim()}"
+        }, modifier = Modifier.fillMaxWidth()) { Text("Generar conexión ADB") }
+        Button(onClick = {
+            generated = "adb -s ${ip.trim()}:${port.trim()} shell pm list packages -3 -f"
+        }, modifier = Modifier.fillMaxWidth()) { Text("Listar aplicaciones de usuario") }
+        Button(onClick = {
+            generated = if (packageName.isBlank()) {
+                "Escribe primero el nombre del paquete."
+            } else {
+                "adb -s ${ip.trim()}:${port.trim()} shell dumpsys package ${packageName.trim()}"
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text("Consultar paquete") }
+        Button(onClick = {
+            generated = "adb -s ${ip.trim()}:${port.trim()} install -r \"/ruta/al/archivo.apk\""
+        }, modifier = Modifier.fillMaxWidth()) { Text("Plantilla de instalación APK") }
+        if (generated.isNotBlank()) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp)) {
+                    Text(generated)
+                    TextButton(onClick = { clipboard.setText(AnnotatedString(generated)) }) {
+                        Text("Copiar comando")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PromptBuilderScreen(onBack: () -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    var project by remember { mutableStateOf("") }
+    var task by remember { mutableStateOf("") }
+    var files by remember { mutableStateOf("") }
+    var constraints by remember { mutableStateOf("No modificar funciones ajenas al objetivo. No inventar archivos ni resultados. Mantener compatibilidad indicada.") }
+    var error by remember { mutableStateOf("") }
+    var prompt by remember { mutableStateOf("") }
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        ToolHeader("Generador de prompts", onBack)
+        Text("Crea instrucciones técnicas a partir del contexto que introduces. No envía datos a una IA.")
+        OutlinedTextField(project, { project = it }, label = { Text("Proyecto y contexto") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+        OutlinedTextField(task, { task = it }, label = { Text("Objetivo exacto") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+        OutlinedTextField(files, { files = it }, label = { Text("Archivos involucrados") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+        OutlinedTextField(error, { error = it }, label = { Text("Error o comportamiento actual") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+        OutlinedTextField(constraints, { constraints = it }, label = { Text("Restricciones") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+        Button(
+            enabled = task.isNotBlank(),
+            onClick = {
+                prompt = """
+Actúa como desarrollador Android senior.
+
+PROYECTO Y CONTEXTO:
+${project.ifBlank { "No especificado. Solicita el contexto imprescindible antes de cambiar código." }}
+
+OBJETIVO EXACTO:
+${task}
+
+ARCHIVOS INVOLUCRADOS:
+${files.ifBlank { "No especificados. Inspecciona el repositorio antes de asumir rutas." }}
+
+ERROR / COMPORTAMIENTO ACTUAL:
+${error.ifBlank { "No informado." }}
+
+RESTRICCIONES:
+${constraints}
+
+REGLAS DE EJECUCIÓN:
+1. Inspecciona el código existente antes de modificarlo.
+2. No inventes archivos, APIs, resultados de pruebas ni funciones existentes.
+3. Cambia solo lo necesario para cumplir el objetivo.
+4. Conserva las funciones que no estén relacionadas.
+5. Entrega el contenido completo de cada archivo modificado.
+6. Compila y ejecuta pruebas; informa los resultados reales y los errores pendientes.
+7. Si falta información crítica, pregunta antes de realizar cambios destructivos.
+                """.trimIndent()
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Generar prompt") }
+        if (prompt.isNotBlank()) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp)) {
+                    Text(prompt)
+                    TextButton(onClick = { clipboard.setText(AnnotatedString(prompt)) }) {
+                        Text("Copiar prompt")
+                    }
+                }
+            }
+        }
+    }
+}
