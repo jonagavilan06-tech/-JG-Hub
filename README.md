@@ -1,5 +1,13 @@
 # JG Hub
 
+## Versión 0.8.0 — análisis de referencias DEX a APIs
+
+- El analizador inspecciona las tablas de métodos de los archivos DEX incluidos en el APK, sin ejecutar el paquete.
+- Cuenta referencias a métodos del framework Android y compara una lista explícita de APIs conocidas con el Android mínimo seleccionado.
+- Informa la API desde la que está disponible cada referencia conocida y marca posibles bloqueos para la versión seleccionada.
+- El catálogo de APIs es deliberadamente parcial: una ausencia de alertas no garantiza compatibilidad. La detección no reemplaza pruebas de ejecución ni análisis de bibliotecas nativas, reflexión, código dinámico o servicios externos.
+- No se cambia el DEX ni el manifiesto en esta etapa. El objetivo es generar un diagnóstico verificable antes de implementar transformaciones automáticas.
+
 ## Versión 0.7.0 — evaluación de Android mínimo deseado
 
 - El analizador permite seleccionar versiones desde Android 5.0/API 21 hasta Android 16/API 36.

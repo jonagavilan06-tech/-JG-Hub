@@ -248,7 +248,8 @@ private data class ApkReport(
     val permissions: List<String>,
     val architectures: List<String>,
     val certificateSha256: String,
-    val featureFindings: List<com.jg.hub.core.ApkFeatureFinding>
+    val featureFindings: List<com.jg.hub.core.ApkFeatureFinding>,
+    val apiAnalysis: com.jg.hub.core.ApkApiAnalysis
 )
 
 @Composable
@@ -299,6 +300,7 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
                             com.jg.hub.core.ApkAbiParser.parse(names)
                         }
                         val featureFindings = com.jg.hub.core.ApkFeatureScanner.scan(apkFile)
+                        val apiAnalysis = com.jg.hub.core.ApkApiReferenceScanner.scan(apkFile)
                         val signatureBytes = if (android.os.Build.VERSION.SDK_INT >= 28) {
                             packageInfo.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
                         } else {
@@ -324,7 +326,8 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
                             permissions = packageInfo.requestedPermissions?.toList() ?: emptyList(),
                             architectures = architectures.toList().sorted(),
                             certificateSha256 = certHash,
-                            featureFindings = featureFindings
+                            featureFindings = featureFindings,
+                            apiAnalysis = apiAnalysis
                         )
                         } finally {
                             apkFile.delete()
@@ -414,6 +417,31 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
                                 fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
                             )
                             Text("Este análisis no modifica el APK. Pasar el requisito minSdk no demuestra que todas las funciones sean compatibles.")
+
+                    Text("Referencias a APIs Android detectadas", style = MaterialTheme.typography.titleMedium)
+                    Text("DEX analizados: ${apk.apiAnalysis.scannedDexFiles} · Referencias de framework: ${apk.apiAnalysis.androidFrameworkMethodReferences}")
+                    if (apk.apiAnalysis.knownRequirements.isEmpty()) {
+                        Text("No se detectaron llamadas de la lista conocida de APIs con requisito superior. El catálogo es parcial y no demuestra compatibilidad total.")
+                    } else {
+                        val blockingApis = apk.apiAnalysis.knownRequirements.filter { it.introducedApi > selectedAndroidApi }
+                        Text("Referencias conocidas que requieren una versión posterior: ${blockingApis.size} para el Android seleccionado.")
+                        apk.apiAnalysis.knownRequirements.take(40).forEach { finding ->
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text("${finding.owner.substringAfterLast('/').removeSuffix(";") }.${finding.methodName}", style = MaterialTheme.typography.titleSmall)
+                                    Text("Disponible desde API ${finding.introducedApi} (${finding.androidRelease})")
+                                    Text(if (finding.introducedApi > selectedAndroidApi) "Bloqueo potencial para el Android elegido." else "No bloquea por nivel de API seleccionado.")
+                                    Text(finding.reason, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                        if (apk.apiAnalysis.knownRequirements.size > 40) {
+                            Text("Se muestran 40 de ${apk.apiAnalysis.knownRequirements.size} referencias conocidas.")
+                        }
+                    }
+                    apk.apiAnalysis.warnings.forEach { warning ->
+                        Text("Aviso: $warning", style = MaterialTheme.typography.bodySmall)
+                    }
                         }
                     }
                     val isTv = selectedDevice.startsWith("TV")
