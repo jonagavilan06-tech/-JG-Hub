@@ -116,7 +116,8 @@ object ApkApiReferenceScanner {
                         }
                     }
                 } catch (error: Exception) {
-                    warnings += "No se pudo interpretar \${entry.name}: \${error.message ?: "DEX no válido"}."
+                    val detail = error.message ?: "DEX no válido"
+                    warnings += "No se pudo interpretar ${entry.name}: $detail."
                 }
             }
         }
@@ -155,8 +156,8 @@ private object DexMethodReferenceReader {
         val methodCount = uint(buffer, 88)
         val methodOffset = uint(buffer, 92)
 
-        require(stringCount in 1..MAX_TABLE_ITEMS && typeCount in 1..MAX_TABLE_ITEMS &&
-            methodCount <= MAX_TABLE_ITEMS
+        require(stringCount in 1..ApkApiReferenceScanner.MAX_TABLE_ITEMS && typeCount in 1..ApkApiReferenceScanner.MAX_TABLE_ITEMS &&
+            methodCount <= ApkApiReferenceScanner.MAX_TABLE_ITEMS
         ) { "Tabla DEX fuera de los límites admitidos." }
         checkRange(stringOffset, stringCount, 4, bytes.size)
         checkRange(typeOffset, typeCount, 4, bytes.size)
