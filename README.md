@@ -1,5 +1,12 @@
 # JG Hub
 
+## Versión 0.6.0 — análisis APK ampliado
+
+- Escaneo local de indicadores textuales relacionados con Google Play Billing, compras, suscripciones, funciones Premium/Pro y licencias.
+- Cada coincidencia muestra categoría, palabra detectada y archivo interno donde apareció.
+- El escaneo es heurístico: encuentra referencias de texto en DEX y recursos legibles, pero no descompila métodos, no reconstruye el flujo de ejecución y no confirma por sí solo que una suscripción esté implementada o activa.
+- Esta fase es de diagnóstico y no modifica APK ni altera licencias. La edición de aplicaciones propias se desarrollará en una fase separada con mecanismos verificables y pruebas.
+
 Centro de control personal para Android, desarrollado con Kotlin, Jetpack Compose y Room.
 
 ## Versión 0.5.1 — funciones implementadas

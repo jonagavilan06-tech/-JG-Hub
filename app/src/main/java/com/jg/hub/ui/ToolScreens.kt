@@ -246,7 +246,8 @@ private data class ApkReport(
     val targetSdk: Int,
     val permissions: List<String>,
     val architectures: List<String>,
-    val certificateSha256: String
+    val certificateSha256: String,
+    val featureFindings: List<com.jg.hub.core.ApkFeatureFinding>
 )
 
 @Composable
@@ -294,6 +295,7 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
                             }
                             com.jg.hub.core.ApkAbiParser.parse(names)
                         }
+                        val featureFindings = com.jg.hub.core.ApkFeatureScanner.scan(apkFile)
                         val signatureBytes = if (android.os.Build.VERSION.SDK_INT >= 28) {
                             packageInfo.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
                         } else {
@@ -318,7 +320,8 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
                             targetSdk = appInfo?.targetSdkVersion ?: -1,
                             permissions = packageInfo.requestedPermissions?.toList() ?: emptyList(),
                             architectures = architectures.toList().sorted(),
-                            certificateSha256 = certHash
+                            certificateSha256 = certHash,
+                            featureFindings = featureFindings
                         )
                         } finally {
                             apkFile.delete()
@@ -388,6 +391,22 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
             }
             Text("Permisos solicitados (${apk.permissions.size})", style = MaterialTheme.typography.titleMedium)
             apk.permissions.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+            Text("Indicios de compras y funciones Premium", style = MaterialTheme.typography.titleMedium)
+            if (apk.featureFindings.isEmpty()) {
+                Text("No se encontraron indicadores conocidos. Esto no demuestra que el APK carezca de suscripciones.")
+            } else {
+                Text("Se encontraron ${apk.featureFindings.size} referencias de texto. Son indicios, no una identificación confirmada de funciones ejecutables.")
+                apk.featureFindings.forEach { finding ->
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(finding.category, style = MaterialTheme.typography.titleSmall)
+                            Text("Indicador: ${finding.keyword}", style = MaterialTheme.typography.bodySmall)
+                            Text("Origen: ${finding.source}", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+            Text("Este análisis no modifica ni desbloquea compras. La siguiente etapa añadirá edición autorizada de proyectos propios con código fuente o configuración de prueba.")
         }
     }
 }
