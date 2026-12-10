@@ -20,6 +20,9 @@ interface TaskDao {
     @Query("UPDATE tasks SET status = :status, updatedAt = :updatedAt WHERE id = :taskId")
     suspend fun updateStatus(taskId: Long, status: String, updatedAt: Long = System.currentTimeMillis())
 
+    @Query("DELETE FROM tasks")
+    suspend fun deleteAll()
+
     @Query("DELETE FROM tasks WHERE id = :taskId")
     suspend fun deleteById(taskId: Long)
 }
