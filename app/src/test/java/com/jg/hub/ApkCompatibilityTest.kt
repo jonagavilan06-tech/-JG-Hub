@@ -2,10 +2,13 @@ package com.jg.hub
 
 import com.jg.hub.core.AdbCommandBuilder
 import com.jg.hub.core.ApkCompatibility
+import com.jg.hub.core.ApkFileSafety
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import org.junit.Test
 
 class ApkCompatibilityTest {
@@ -56,5 +59,33 @@ class ApkCompatibilityTest {
     fun packageNameMustBeWellFormed() {
         assertEquals("com.example.app", AdbCommandBuilder.packageName("com.example.app"))
         assertNull(AdbCommandBuilder.packageName("com.example.app; reboot"))
+    }
+
+    @Test
+    fun apkStreamCopyAcceptsFileWithinLimit() {
+        val output = ByteArrayOutputStream()
+        val copied = ApkFileSafety.copyLimited(
+            ByteArrayInputStream(byteArrayOf(1, 2, 3, 4)),
+            output,
+            maxBytes = 4
+        )
+        assertEquals(4L, copied)
+        assertEquals(4, output.size())
+    }
+
+    @Test
+    fun apkStreamCopyRejectsFileAboveLimit() {
+        val output = ByteArrayOutputStream()
+        try {
+            ApkFileSafety.copyLimited(
+                ByteArrayInputStream(byteArrayOf(1, 2, 3, 4, 5, 6)),
+                output,
+                maxBytes = 5
+            )
+            throw AssertionError("Se esperaba rechazar el archivo que supera el límite.")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("supera el límite"))
+        }
+        assertTrue(output.size() <= 5)
     }
 }
