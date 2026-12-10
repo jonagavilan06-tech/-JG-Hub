@@ -1,5 +1,10 @@
 package com.jg.hub.ui
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,8 +30,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.jg.hub.data.HubDatabase
+import com.jg.hub.data.ProjectAttachmentEntity
 import com.jg.hub.data.ProjectNoteEntity
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -35,7 +42,9 @@ import java.util.Locale
 
 @Composable
 fun ProjectNotesScreen(database: HubDatabase, onBack: () -> Unit) {
+    val context = LocalContext.current
     val notes by database.projectNoteDao().observeAll().collectAsState(initial = emptyList())
+    val attachments by database.projectAttachmentDao().observeAll().collectAsState(initial = emptyList())
     val projects by database.projectDao().observeAll().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var title by remember { mutableStateOf("") }
@@ -44,13 +53,56 @@ fun ProjectNotesScreen(database: HubDatabase, onBack: () -> Unit) {
     var projectMenu by remember { mutableStateOf(false) }
     var editingId by remember { mutableStateOf<Long?>(null) }
     var deleting by remember { mutableStateOf<ProjectNoteEntity?>(null) }
+    var attachmentMessage by remember { mutableStateOf("") }
+    var pendingAttachmentNoteId by remember { mutableStateOf<Long?>(null) }
+
+    val attachmentPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val noteId = pendingAttachmentNoteId
+        pendingAttachmentNoteId = null
+        if (uri != null && noteId != null) {
+            scope.launch {
+                val saved = runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                    val name = context.contentResolver.query(
+                        uri,
+                        arrayOf(OpenableColumns.DISPLAY_NAME),
+                        null,
+                        null,
+                        null
+                    )?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            cursor.getString(cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME))
+                        } else null
+                    } ?: uri.lastPathSegment ?: "Archivo adjunto"
+                    val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                    database.projectAttachmentDao().insert(
+                        ProjectAttachmentEntity(
+                            noteId = noteId,
+                            displayName = name,
+                            mimeType = mime,
+                            uri = uri.toString()
+                        )
+                    )
+                }
+                attachmentMessage = saved.fold(
+                    { "Archivo adjuntado correctamente." },
+                    { "No se pudo conservar el permiso del archivo. Selecciona otro proveedor o archivo." }
+                )
+            }
+        }
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         ToolHeader("Notas y documentos", onBack)
-        Text("Documentos de texto guardados localmente dentro de JG Hub. No se suben a ningún servidor.")
+        Text("Notas guardadas localmente. Puedes adjuntar archivos del teléfono y abrirlos desde su nota.")
         Text(if (editingId == null) "Nueva nota" else "Editar nota", style = MaterialTheme.typography.titleMedium)
         androidx.compose.foundation.layout.Box {
             Button(onClick = { projectMenu = true }, modifier = Modifier.fillMaxWidth()) {
@@ -125,14 +177,55 @@ fun ProjectNotesScreen(database: HubDatabase, onBack: () -> Unit) {
                 }) { Text("Cancelar edición") }
             }
         }
+        if (attachmentMessage.isNotBlank()) {
+            Text(attachmentMessage, style = MaterialTheme.typography.bodySmall)
+        }
         Text("Guardadas: ${notes.size}", style = MaterialTheme.typography.titleLarge)
         notes.forEach { note ->
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(note.title, style = MaterialTheme.typography.titleMedium)
                     projects.firstOrNull { it.id == note.projectId }?.let { Text("Proyecto: ${it.name}") }
-                    Text("Actualizada: " + SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date(note.updatedAt)), style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        "Actualizada: " + SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date(note.updatedAt)),
+                        style = MaterialTheme.typography.labelSmall
+                    )
                     if (note.content.isNotBlank()) Text(note.content)
+                    val noteAttachments = attachments.filter { it.noteId == note.id }
+                    if (noteAttachments.isNotEmpty()) {
+                        Text("Archivos adjuntos (${noteAttachments.size})", style = MaterialTheme.typography.labelLarge)
+                        noteAttachments.forEach { attachment ->
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(
+                                    attachment.displayName,
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                TextButton(onClick = {
+                                    runCatching {
+                                        val intent = Intent(Intent.ACTION_VIEW).apply {
+                                            setDataAndType(Uri.parse(attachment.uri), attachment.mimeType)
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        context.startActivity(intent)
+                                    }.onFailure {
+                                        attachmentMessage = "No se pudo abrir el archivo. Puede haberse movido o eliminado."
+                                    }
+                                }) { Text("Abrir") }
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        database.projectAttachmentDao().deleteById(attachment.id)
+                                        runCatching {
+                                            context.contentResolver.releasePersistableUriPermission(
+                                                Uri.parse(attachment.uri),
+                                                Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                            )
+                                        }
+                                    }
+                                }) { Text("Quitar") }
+                            }
+                        }
+                    }
                     Row {
                         TextButton(onClick = {
                             title = note.title
@@ -140,6 +233,10 @@ fun ProjectNotesScreen(database: HubDatabase, onBack: () -> Unit) {
                             selectedProjectId = note.projectId
                             editingId = note.id
                         }) { Text("Editar") }
+                        TextButton(onClick = {
+                            pendingAttachmentNoteId = note.id
+                            attachmentPicker.launch(arrayOf("*/*"))
+                        }) { Text("Adjuntar archivo") }
                         TextButton(onClick = { deleting = note }) { Text("Eliminar") }
                     }
                 }
@@ -151,7 +248,7 @@ fun ProjectNotesScreen(database: HubDatabase, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { deleting = null },
             title = { Text("Eliminar nota") },
-            text = { Text("Se eliminará ${note.title}. Esta acción no se puede deshacer.") },
+            text = { Text("Se eliminará ${note.title} y sus referencias a archivos adjuntos. Los archivos originales no se borrarán del teléfono.") },
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch { database.projectNoteDao().deleteById(note.id) }
