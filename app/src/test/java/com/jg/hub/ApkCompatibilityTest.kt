@@ -41,6 +41,18 @@ class ApkCompatibilityTest {
     }
 
     @Test
+    fun reportsUnknownWhenMinimumSdkIsUnavailable() {
+        val result = ApkCompatibility.evaluate(-1, listOf("armeabi-v7a"), 24, listOf("armeabi-v7a"))
+        assertNull(result.compatible)
+    }
+
+    @Test
+    fun reportsUnknownWhenDeviceAbisAreUnavailable() {
+        val result = ApkCompatibility.evaluate(21, listOf("armeabi-v7a"), 24, emptyList())
+        assertNull(result.compatible)
+    }
+
+    @Test
     fun packageNameMustBeWellFormed() {
         assertEquals("com.example.app", AdbCommandBuilder.packageName("com.example.app"))
         assertNull(AdbCommandBuilder.packageName("com.example.app; reboot"))
