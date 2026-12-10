@@ -91,7 +91,14 @@ fun ProjectNotesScreen(database: HubDatabase, onBack: () -> Unit) {
                 }
                 attachmentMessage = saved.fold(
                     { "Archivo adjuntado correctamente." },
-                    { "No se pudo conservar el permiso del archivo. Selecciona otro proveedor o archivo." }
+                    {
+                        releaseAttachmentPermissionsIfUnused(
+                            context,
+                            database,
+                            listOf(uri.toString())
+                        )
+                        "No se pudo guardar el archivo. Se liberó el permiso si no quedó ninguna referencia guardada."
+                    }
                 )
             }
         }
