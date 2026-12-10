@@ -417,6 +417,8 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
                                 fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
                             )
                             Text("Este análisis no modifica el APK. Pasar el requisito minSdk no demuestra que todas las funciones sean compatibles.")
+                        }
+                    }
 
                     Text("Referencias a APIs Android detectadas", style = MaterialTheme.typography.titleMedium)
                     Text("DEX analizados: ${apk.apiAnalysis.scannedDexFiles} · Referencias de framework: ${apk.apiAnalysis.androidFrameworkMethodReferences}")
@@ -428,7 +430,7 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
                         apk.apiAnalysis.knownRequirements.take(40).forEach { finding ->
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text("${finding.owner.substringAfterLast('/').removeSuffix(";") }.${finding.methodName}", style = MaterialTheme.typography.titleSmall)
+                                    Text("${finding.owner.substringAfterLast('/').removeSuffix(";")}.${finding.methodName}", style = MaterialTheme.typography.titleSmall)
                                     Text("Disponible desde API ${finding.introducedApi} (${finding.androidRelease})")
                                     Text(if (finding.introducedApi > selectedAndroidApi) "Bloqueo potencial para el Android elegido." else "No bloquea por nivel de API seleccionado.")
                                     Text(finding.reason, style = MaterialTheme.typography.bodySmall)
@@ -441,8 +443,6 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
                     }
                     apk.apiAnalysis.warnings.forEach { warning ->
                         Text("Aviso: $warning", style = MaterialTheme.typography.bodySmall)
-                    }
-                        }
                     }
                     val isTv = selectedDevice.startsWith("TV")
                     val compatibility = ApkCompatibility.evaluate(

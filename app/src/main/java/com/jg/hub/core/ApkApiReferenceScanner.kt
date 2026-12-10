@@ -26,7 +26,7 @@ object ApkApiReferenceScanner {
     private const val MAX_DEX_FILES = 16
     private const val MAX_DEX_BYTES = 64 * 1024 * 1024
     private const val MAX_TOTAL_DEX_BYTES = 128 * 1024 * 1024
-    private const val MAX_TABLE_ITEMS = 1_000_000
+    internal const val MAX_TABLE_ITEMS = 1_000_000
 
     private data class ApiRule(
         val owner: String,
@@ -96,9 +96,9 @@ object ApkApiReferenceScanner {
                     output.toByteArray()
                 }
                 totalBytes += bytes.size
-                scanned++
                 try {
                     val refs = DexMethodReferenceReader.read(bytes)
+                    scanned++
                     refs.forEach { (owner, method) ->
                         if (owner.startsWith("Landroid/") || owner.startsWith("Ljava/")) {
                             frameworkReferences++
