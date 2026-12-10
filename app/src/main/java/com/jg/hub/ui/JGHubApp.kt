@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.room.withTransaction
 import com.jg.hub.data.HubDatabase
 import com.jg.hub.data.ProjectEntity
 import kotlinx.coroutines.launch
@@ -138,7 +139,16 @@ private fun HomeScreen(
                     ProjectCard(
                         project = project,
                         onEdit = { editingProject = project },
-                        onDelete = { scope.launch { database.projectDao().deleteById(project.id) } }
+                        onDelete = {
+                            scope.launch {
+                                database.withTransaction {
+                                    database.taskDao().deleteByProjectId(project.id)
+                                    database.foundIssueDao().deleteByProjectId(project.id)
+                                    database.technicalRecordDao().deleteByProjectId(project.id)
+                                    database.projectDao().deleteById(project.id)
+                                }
+                            }
+                        }
                     )
                 }
             }
