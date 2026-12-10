@@ -32,11 +32,10 @@ jobs:
         run: gradle :app:testDebugUnitTest
       - name: Run database migration tests
         uses: reactivecircus/android-emulator-runner@v2
-        env:
-          ANDROID_I_WANT_MY_TCG: "yes"
         with:
-          api-level: 35
+          api-level: 30
           arch: x86_64
+          disable-animations: true
           script: |
             adb logcat -c
             gradle :app:connectedDebugAndroidTest || { mkdir -p app/build/ci-diagnostics; adb logcat -d -t 12000 > app/build/ci-diagnostics/emulator-logcat.txt; adb shell dumpsys activity > app/build/ci-diagnostics/activity-dump.txt; exit 1; }
