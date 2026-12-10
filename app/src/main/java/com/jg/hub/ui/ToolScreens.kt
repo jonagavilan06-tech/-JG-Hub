@@ -37,6 +37,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.jg.hub.core.AdbCommandBuilder
 import com.jg.hub.core.ApkCompatibility
+import com.jg.hub.core.ApkFileSafety
 import com.jg.hub.data.HubDatabase
 import com.jg.hub.data.TechnicalRecordEntity
 import com.jg.hub.data.TaskEntity
@@ -268,7 +269,7 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
                         try {
                             context.contentResolver.openInputStream(uri).use { input ->
                                 requireNotNull(input) { "No se pudo abrir el archivo seleccionado." }
-                                apkFile.outputStream().use { output -> copyApkLimited(input, output) }
+                                apkFile.outputStream().use { output -> ApkFileSafety.copyLimited(input, output) }
                             }
                         val packageInfo = context.packageManager.getPackageArchiveInfo(
                             apkFile.absolutePath,
@@ -390,22 +391,6 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
             Text("Permisos solicitados (${apk.permissions.size})", style = MaterialTheme.typography.titleMedium)
             apk.permissions.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
         }
-    }
-}
-
-private const val MAX_APK_SIZE_BYTES = 200L * 1024L * 1024L
-
-private fun copyApkLimited(input: InputStream, output: OutputStream) {
-    val buffer = ByteArray(16 * 1024)
-    var totalBytes = 0L
-    while (true) {
-        val count = input.read(buffer)
-        if (count < 0) break
-        totalBytes += count
-        require(totalBytes <= MAX_APK_SIZE_BYTES) {
-            "El APK supera el límite de análisis de 200 MB."
-        }
-        output.write(buffer, 0, count)
     }
 }
 
