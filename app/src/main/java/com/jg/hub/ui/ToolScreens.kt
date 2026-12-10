@@ -499,7 +499,20 @@ fun TaskIssueScreen(database: HubDatabase, onBack: () -> Unit) {
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var priority by remember { mutableStateOf("Normal") }
+    var solution by remember { mutableStateOf("") }
+    var editingTaskId by remember { mutableStateOf<Long?>(null) }
+    var editingIssueId by remember { mutableStateOf<Long?>(null) }
     var issueSolutions by remember { mutableStateOf<Map<Long, String>>(emptyMap()) }
+
+    fun clearEditor() {
+        title = ""
+        description = ""
+        priority = if (showingIssues) "Media" else "Normal"
+        solution = ""
+        selectedProjectId = null
+        editingTaskId = null
+        editingIssueId = null
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
@@ -507,10 +520,24 @@ fun TaskIssueScreen(database: HubDatabase, onBack: () -> Unit) {
     ) {
         ToolHeader("Tareas y problemas", onBack)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { showingIssues = false }) { Text("Tareas (${tasks.size})") }
-            Button(onClick = { showingIssues = true }) { Text("Problemas (${issues.size})") }
+            Button(onClick = {
+                if (showingIssues) clearEditor()
+                showingIssues = false
+            }) { Text("Tareas (${tasks.size})") }
+            Button(onClick = {
+                if (!showingIssues) clearEditor()
+                showingIssues = true
+            }) { Text("Problemas (${issues.size})") }
         }
-        Text(if (showingIssues) "Registrar problema" else "Crear tarea", style = MaterialTheme.typography.titleMedium)
+        Text(
+            when {
+                showingIssues && editingIssueId != null -> "Editar problema"
+                showingIssues -> "Registrar problema"
+                editingTaskId != null -> "Editar tarea"
+                else -> "Crear tarea"
+            },
+            style = MaterialTheme.typography.titleMedium
+        )
         Box {
             Button(onClick = { projectMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
                 Text(selectedProjectId?.let { id -> projects.firstOrNull { it.id == id }?.name } ?: "Sin proyecto asignado")
@@ -531,43 +558,106 @@ fun TaskIssueScreen(database: HubDatabase, onBack: () -> Unit) {
                 }
             }
         }
-        OutlinedTextField(title, { title = it }, label = { Text(if (showingIssues) "Problema" else "Tarea") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(description, { description = it }, label = { Text("Descripción") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
-        if (showingIssues) {
-            OutlinedTextField(priority, { priority = it }, label = { Text("Gravedad: Crítica / Alta / Media / Baja") }, modifier = Modifier.fillMaxWidth())
-        } else {
-            OutlinedTextField(priority, { priority = it }, label = { Text("Prioridad: Alta / Normal / Baja") }, modifier = Modifier.fillMaxWidth())
-        }
-        Button(
-            enabled = title.isNotBlank(),
-            onClick = {
-                scope.launch {
-                    if (showingIssues) {
-                        database.foundIssueDao().insert(
-                            FoundIssueEntity(
-                                projectId = selectedProjectId,
-                                title = title.trim(),
-                                description = description.trim(),
-                                severity = priority.trim().ifBlank { "Media" }
-                            )
-                        )
-                    } else {
-                        database.taskDao().insert(
-                            TaskEntity(
-                                projectId = selectedProjectId,
-                                title = title.trim(),
-                                description = description.trim(),
-                                priority = priority.trim().ifBlank { "Normal" }
-                            )
-                        )
-                    }
-                    title = ""
-                    description = ""
-                    priority = if (showingIssues) "Media" else "Normal"
-                }
+        OutlinedTextField(
+            title,
+            { title = it },
+            label = { Text(if (showingIssues) "Problema" else "Tarea") },
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            description,
+            { description = it },
+            label = { Text("Descripción") },
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 2
+        )
+        OutlinedTextField(
+            priority,
+            { priority = it },
+            label = {
+                Text(if (showingIssues) "Gravedad: Crítica / Alta / Media / Baja" else "Prioridad: Alta / Normal / Baja")
             },
             modifier = Modifier.fillMaxWidth()
-        ) { Text(if (showingIssues) "Guardar problema" else "Guardar tarea") }
+        )
+        if (showingIssues) {
+            OutlinedTextField(
+                solution,
+                { solution = it },
+                label = { Text("Solución aplicada o propuesta") },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 2
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                enabled = title.isNotBlank(),
+                onClick = {
+                    scope.launch {
+                        if (showingIssues) {
+                            val existing = issues.firstOrNull { it.id == editingIssueId }
+                            if (existing == null) {
+                                database.foundIssueDao().insert(
+                                    FoundIssueEntity(
+                                        projectId = selectedProjectId,
+                                        title = title.trim(),
+                                        description = description.trim(),
+                                        severity = priority.trim().ifBlank { "Media" },
+                                        solution = solution.trim()
+                                    )
+                                )
+                            } else {
+                                database.foundIssueDao().update(
+                                    existing.copy(
+                                        projectId = selectedProjectId,
+                                        title = title.trim(),
+                                        description = description.trim(),
+                                        severity = priority.trim().ifBlank { "Media" },
+                                        solution = solution.trim(),
+                                        updatedAt = System.currentTimeMillis()
+                                    )
+                                )
+                            }
+                        } else {
+                            val existing = tasks.firstOrNull { it.id == editingTaskId }
+                            if (existing == null) {
+                                database.taskDao().insert(
+                                    TaskEntity(
+                                        projectId = selectedProjectId,
+                                        title = title.trim(),
+                                        description = description.trim(),
+                                        priority = priority.trim().ifBlank { "Normal" }
+                                    )
+                                )
+                            } else {
+                                database.taskDao().update(
+                                    existing.copy(
+                                        projectId = selectedProjectId,
+                                        title = title.trim(),
+                                        description = description.trim(),
+                                        priority = priority.trim().ifBlank { "Normal" },
+                                        updatedAt = System.currentTimeMillis()
+                                    )
+                                )
+                            }
+                        }
+                        clearEditor()
+                    }
+                },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    when {
+                        showingIssues && editingIssueId != null -> "Guardar problema"
+                        showingIssues -> "Registrar problema"
+                        editingTaskId != null -> "Guardar tarea"
+                        else -> "Crear tarea"
+                    }
+                )
+            }
+            if (editingTaskId != null || editingIssueId != null) {
+                TextButton(onClick = { clearEditor() }) { Text("Cancelar") }
+            }
+        }
 
         if (showingIssues) {
             Text("Problemas registrados", style = MaterialTheme.typography.titleLarge)
@@ -585,16 +675,32 @@ fun TaskIssueScreen(database: HubDatabase, onBack: () -> Unit) {
                             label = { Text("Solución para ${issue.title}") },
                             modifier = Modifier.fillMaxWidth()
                         )
-                        Row {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(onClick = {
+                                title = issue.title
+                                description = issue.description
+                                priority = issue.severity
+                                solution = issue.solution
+                                selectedProjectId = issue.projectId
+                                editingIssueId = issue.id
+                            }) { Text("Editar") }
                             TextButton(onClick = {
                                 scope.launch {
-                                    database.foundIssueDao().resolve(issue.id, "Resuelto", issueSolutions[issue.id].orEmpty().trim())
+                                    val typedSolution = issueSolutions[issue.id]?.trim().orEmpty()
+                                    val finalSolution = typedSolution.ifBlank { issue.solution }
+                                    database.foundIssueDao().resolve(
+                                        issue.id,
+                                        if (issue.status == "Resuelto") "Abierto" else "Resuelto",
+                                        finalSolution
+                                    )
                                     issueSolutions = issueSolutions - issue.id
                                 }
-                            }) { Text("Marcar resuelto") }
-                            TextButton(onClick = { scope.launch { database.foundIssueDao().deleteById(issue.id) } }) {
-                                Text("Eliminar")
+                            }) {
+                                Text(if (issue.status == "Resuelto") "Reabrir" else "Resolver")
                             }
+                            TextButton(onClick = {
+                                scope.launch { database.foundIssueDao().deleteById(issue.id) }
+                            }) { Text("Eliminar") }
                         }
                     }
                 }
@@ -608,16 +714,30 @@ fun TaskIssueScreen(database: HubDatabase, onBack: () -> Unit) {
                         Text("Prioridad: ${task.priority} · Estado: ${task.status}")
                         projects.firstOrNull { it.id == task.projectId }?.let { Text("Proyecto: ${it.name}") }
                         if (task.description.isNotBlank()) Text(task.description)
-                        Row {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             TextButton(onClick = {
-                                scope.launch { database.taskDao().updateStatus(task.id, "En curso") }
-                            }) { Text("En curso") }
+                                title = task.title
+                                description = task.description
+                                priority = task.priority
+                                selectedProjectId = task.projectId
+                                editingTaskId = task.id
+                            }) { Text("Editar") }
                             TextButton(onClick = {
-                                scope.launch { database.taskDao().updateStatus(task.id, "Completada") }
-                            }) { Text("Completar") }
+                                scope.launch {
+                                    database.taskDao().updateStatus(
+                                        task.id,
+                                        if (task.status == "Completada") "Pendiente" else "Completada"
+                                    )
+                                }
+                            }) { Text(if (task.status == "Completada") "Reabrir" else "Completar") }
                             TextButton(onClick = {
                                 scope.launch { database.taskDao().deleteById(task.id) }
                             }) { Text("Eliminar") }
+                        }
+                        if (task.status != "En curso" && task.status != "Completada") {
+                            TextButton(onClick = {
+                                scope.launch { database.taskDao().updateStatus(task.id, "En curso") }
+                            }) { Text("Marcar en curso") }
                         }
                     }
                 }
