@@ -50,16 +50,12 @@ private enum class HubScreen { HOME, APK, TV, HISTORY, PROMPTS }
 @Composable
 fun JGHubApp(database: HubDatabase) {
     var currentScreen by remember { mutableStateOf(HubScreen.HOME) }
-
     when (currentScreen) {
         HubScreen.APK -> ApkAnalyzerScreen { currentScreen = HubScreen.HOME }
         HubScreen.TV -> TvToolsScreen { currentScreen = HubScreen.HOME }
         HubScreen.HISTORY -> TechnicalHistoryScreen(database) { currentScreen = HubScreen.HOME }
         HubScreen.PROMPTS -> PromptBuilderScreen { currentScreen = HubScreen.HOME }
-        HubScreen.HOME -> HomeScreen(
-            database = database,
-            onOpen = { currentScreen = it }
-        )
+        HubScreen.HOME -> HomeScreen(database) { currentScreen = it }
     }
 }
 
@@ -68,6 +64,7 @@ private fun HomeScreen(database: HubDatabase, onOpen: (HubScreen) -> Unit) {
     val projects by database.projectDao().observeAll().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var showAddProject by remember { mutableStateOf(false) }
+    var editingProject by remember { mutableStateOf<ProjectEntity?>(null) }
 
     Scaffold(
         floatingActionButton = {
@@ -83,23 +80,18 @@ private fun HomeScreen(database: HubDatabase, onOpen: (HubScreen) -> Unit) {
         ) {
             item {
                 Text("JG HUB", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text(
-                    "CENTRO DE CONTROL PERSONAL",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Text("CENTRO DE CONTROL PERSONAL", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.height(18.dp))
                 Text("Herramientas", style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(8.dp))
             }
             item {
-                ToolCard(Icons.Default.Apps, "Analizador APK", "Lee SDK, versión, permisos, ABI y certificado.", onClick = { onOpen(HubScreen.APK) })
-                ToolCard(Icons.Default.Devices, "Herramientas TV", "Genera comandos ADB seguros para Termux.", onClick = { onOpen(HubScreen.TV) })
-                ToolCard(Icons.Default.History, "Historial técnico", "Guarda resultados, hechos, hipótesis y conclusiones.", onClick = { onOpen(HubScreen.HISTORY) })
-                ToolCard(Icons.Default.Code, "Generador de prompts", "Construye instrucciones técnicas estructuradas.", onClick = { onOpen(HubScreen.PROMPTS) })
+                ToolCard(Icons.Default.Apps, "Analizador APK", "Lee SDK, versión, permisos, ABI y certificado.") { onOpen(HubScreen.APK) }
+                ToolCard(Icons.Default.Devices, "Herramientas TV", "Genera comandos ADB seguros para Termux.") { onOpen(HubScreen.TV) }
+                ToolCard(Icons.Default.History, "Historial técnico", "Guarda resultados, hechos, hipótesis y conclusiones.") { onOpen(HubScreen.HISTORY) }
+                ToolCard(Icons.Default.Code, "Generador de prompts", "Construye instrucciones técnicas estructuradas.") { onOpen(HubScreen.PROMPTS) }
             }
             item {
-                Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Folder, contentDescription = null)
                     Text("  Proyectos", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -109,21 +101,53 @@ private fun HomeScreen(database: HubDatabase, onOpen: (HubScreen) -> Unit) {
                 item { Text("Todavía no hay proyectos guardados.") }
             } else {
                 items(projects, key = { it.id }) { project ->
-                    ProjectCard(project = project, onDelete = {
-                        scope.launch { database.projectDao().deleteById(project.id) }
-                    })
+                    ProjectCard(
+                        project = project,
+                        onEdit = { editingProject = project },
+                        onDelete = { scope.launch { database.projectDao().deleteById(project.id) } }
+                    )
                 }
             }
         }
     }
 
     if (showAddProject) {
-        AddProjectDialog(
+        ProjectEditorDialog(
+            title = "Nuevo proyecto",
             onDismiss = { showAddProject = false },
-            onSave = { name, description ->
+            onSave = { name, description, objective, status, githubUrl ->
                 scope.launch {
-                    database.projectDao().insert(ProjectEntity(name = name, description = description))
+                    database.projectDao().insert(
+                        ProjectEntity(
+                            name = name,
+                            description = description,
+                            objective = objective,
+                            status = status,
+                            githubUrl = githubUrl
+                        )
+                    )
                     showAddProject = false
+                }
+            }
+        )
+    }
+
+    editingProject?.let { project ->
+        ProjectEditorDialog(
+            title = "Editar proyecto",
+            project = project,
+            onDismiss = { editingProject = null },
+            onSave = { name, description, objective, status, githubUrl ->
+                scope.launch {
+                    database.projectDao().update(
+                        projectId = project.id,
+                        name = name,
+                        description = description,
+                        objective = objective,
+                        status = status,
+                        githubUrl = githubUrl
+                    )
+                    editingProject = null
                 }
             }
         )
@@ -138,10 +162,7 @@ private fun ToolCard(icon: ImageVector, title: String, description: String, onCl
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Column(Modifier.padding(start = 14.dp)) {
                 Text(title, fontWeight = FontWeight.SemiBold)
@@ -152,36 +173,52 @@ private fun ToolCard(icon: ImageVector, title: String, description: String, onCl
 }
 
 @Composable
-private fun ProjectCard(project: ProjectEntity, onDelete: () -> Unit) {
+private fun ProjectCard(project: ProjectEntity, onEdit: () -> Unit, onDelete: () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.padding(16.dp)) {
             Text(project.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            if (project.description.isNotBlank()) {
-                Text(project.description, style = MaterialTheme.typography.bodyMedium)
-            }
+            if (project.description.isNotBlank()) Text(project.description)
             Text("Estado: ${project.status}", style = MaterialTheme.typography.labelMedium)
-            TextButton(onClick = onDelete) { Text("Eliminar proyecto") }
+            if (project.objective.isNotBlank()) Text("Objetivo: ${project.objective}")
+            if (project.githubUrl.isNotBlank()) Text(project.githubUrl, style = MaterialTheme.typography.bodySmall)
+            Row {
+                TextButton(onClick = onEdit) { Text("Editar") }
+                TextButton(onClick = onDelete) { Text("Eliminar") }
+            }
         }
     }
 }
 
 @Composable
-private fun AddProjectDialog(onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
+private fun ProjectEditorDialog(
+    title: String,
+    project: ProjectEntity? = null,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String, String, String) -> Unit
+) {
+    var name by remember(project?.id) { mutableStateOf(project?.name.orEmpty()) }
+    var description by remember(project?.id) { mutableStateOf(project?.description.orEmpty()) }
+    var objective by remember(project?.id) { mutableStateOf(project?.objective.orEmpty()) }
+    var status by remember(project?.id) { mutableStateOf(project?.status ?: "Planificado") }
+    var githubUrl by remember(project?.id) { mutableStateOf(project?.githubUrl.orEmpty()) }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Nuevo proyecto") },
+        title = { Text(title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nombre") }, singleLine = true)
-                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Descripción") })
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Nombre") }, singleLine = true)
+                OutlinedTextField(description, { description = it }, label = { Text("Descripción") })
+                OutlinedTextField(objective, { objective = it }, label = { Text("Objetivo") })
+                OutlinedTextField(status, { status = it }, label = { Text("Estado") })
+                OutlinedTextField(githubUrl, { githubUrl = it }, label = { Text("Enlace del proyecto") })
             }
         },
         confirmButton = {
-            TextButton(enabled = name.isNotBlank(), onClick = { onSave(name.trim(), description.trim()) }) {
-                Text("Guardar")
-            }
+            TextButton(
+                enabled = name.isNotBlank(),
+                onClick = { onSave(name.trim(), description.trim(), objective.trim(), status.trim(), githubUrl.trim()) }
+            ) { Text("Guardar") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
     )
