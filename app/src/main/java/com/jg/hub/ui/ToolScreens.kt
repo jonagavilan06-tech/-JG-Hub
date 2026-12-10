@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.jg.hub.core.AdbCommandBuilder
 import com.jg.hub.core.ApkCompatibility
 import com.jg.hub.core.ApkFileSafety
+import com.jg.hub.core.PackageInventoryParser
 import com.jg.hub.data.HubDatabase
 import com.jg.hub.data.TechnicalRecordEntity
 import com.jg.hub.data.TaskEntity
@@ -394,17 +395,6 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
     }
 }
 
-private fun parsePackageInventory(text: String): Set<String> =
-    text.lineSequence().mapNotNull { line ->
-        val clean = line.trim()
-        val candidate = when {
-            clean.startsWith("package:") && clean.contains("=") -> clean.substringAfter("=").trim()
-            clean.startsWith("package:") -> clean.removePrefix("package:").trim()
-            else -> ""
-        }
-        candidate.takeIf { it.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) }
-    }.toSet()
-
 @Composable
 fun TvToolsScreen(onBack: () -> Unit) {
     val clipboard = LocalClipboardManager.current
@@ -476,7 +466,7 @@ fun TvToolsScreen(onBack: () -> Unit) {
             minLines = 4
         )
         Button(onClick = {
-            val packages = parsePackageInventory(inventoryText).sorted()
+            val packages = PackageInventoryParser.parse(inventoryText).sorted()
             inventoryReport = if (packages.isEmpty()) {
                 "No se encontraron paquetes válidos. Comprueba que pegaste la salida de ADB."
             } else {
@@ -494,8 +484,8 @@ fun TvToolsScreen(onBack: () -> Unit) {
         )
         Button(
             onClick = {
-                val previous = parsePackageInventory(previousInventoryText)
-                val current = parsePackageInventory(inventoryText)
+                val previous = PackageInventoryParser.parse(previousInventoryText)
+                val current = PackageInventoryParser.parse(inventoryText)
                 if (previous.isEmpty() || current.isEmpty()) {
                     inventoryCompareReport = "No se puede comparar: ambos inventarios deben contener paquetes válidos."
                 } else {
