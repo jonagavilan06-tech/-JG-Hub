@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +44,7 @@ fun BackupScreen(database: HubDatabase, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf("Las copias incluyen proyectos, notas, tareas, problemas e historial técnico.") }
     var busy by remember { mutableStateOf(false) }
+    var pendingRestoreJson by remember { mutableStateOf<String?>(null) }
 
     val exportPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -78,8 +81,8 @@ fun BackupScreen(database: HubDatabase, onBack: () -> Unit) {
                             input.bufferedReader(Charsets.UTF_8).use { it.readText() }
                         }
                     }
-                    withContext(Dispatchers.IO) { restoreBackup(database, json) }
-                    "Copia restaurada. Los datos anteriores fueron reemplazados por los del archivo."
+                    pendingRestoreJson = json
+                    "Archivo leído. Confirma la restauración para reemplazar los datos actuales."
                 }.getOrElse { "No se pudo restaurar: ${it.message ?: "archivo no válido"}" }
                 busy = false
             }
@@ -115,6 +118,35 @@ fun BackupScreen(database: HubDatabase, onBack: () -> Unit) {
             }
         }
         Text(if (busy) "Procesando…" else status)
+    }
+
+    pendingRestoreJson?.let { json ->
+        AlertDialog(
+            onDismissRequest = { pendingRestoreJson = null },
+            title = { Text("Confirmar restauración") },
+            text = {
+                Text("Esta operación reemplazará proyectos, notas, tareas, problemas e historial técnico actuales. No se puede deshacer. ¿Deseas continuar?")
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !busy,
+                    onClick = {
+                        pendingRestoreJson = null
+                        scope.launch {
+                            busy = true
+                            status = runCatching {
+                                withContext(Dispatchers.IO) { restoreBackup(database, json) }
+                                "Copia restaurada correctamente."
+                            }.getOrElse { "No se pudo restaurar: ${it.message ?: "archivo no válido"}" }
+                            busy = false
+                        }
+                    }
+                ) { Text("Reemplazar datos") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRestoreJson = null }) { Text("Cancelar") }
+            }
+        )
     }
 }
 
