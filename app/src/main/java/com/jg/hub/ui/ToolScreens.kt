@@ -45,6 +45,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -263,10 +265,11 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
                         val apkFile = File.createTempFile("jg_hub_apk_", ".apk", context.cacheDir)
-                        context.contentResolver.openInputStream(uri).use { input ->
-                            requireNotNull(input) { "No se pudo abrir el archivo seleccionado." }
-                            apkFile.outputStream().use { output -> input.copyTo(output) }
-                        }
+                        try {
+                            context.contentResolver.openInputStream(uri).use { input ->
+                                requireNotNull(input) { "No se pudo abrir el archivo seleccionado." }
+                                apkFile.outputStream().use { output -> copyApkLimited(input, output) }
+                            }
                         val packageInfo = context.packageManager.getPackageArchiveInfo(
                             apkFile.absolutePath,
                             PackageManager.GET_PERMISSIONS or if (android.os.Build.VERSION.SDK_INT >= 28) {
@@ -318,6 +321,9 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
                             architectures = architectures.toList().sorted(),
                             certificateSha256 = certHash
                         )
+                        } finally {
+                            apkFile.delete()
+                        }
                     }
                 }
                 result.onSuccess {
@@ -384,6 +390,22 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
             Text("Permisos solicitados (${apk.permissions.size})", style = MaterialTheme.typography.titleMedium)
             apk.permissions.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
         }
+    }
+}
+
+private const val MAX_APK_SIZE_BYTES = 200L * 1024L * 1024L
+
+private fun copyApkLimited(input: InputStream, output: OutputStream) {
+    val buffer = ByteArray(16 * 1024)
+    var totalBytes = 0L
+    while (true) {
+        val count = input.read(buffer)
+        if (count < 0) break
+        totalBytes += count
+        require(totalBytes <= MAX_APK_SIZE_BYTES) {
+            "El APK supera el límite de análisis de 200 MB."
+        }
+        output.write(buffer, 0, count)
     }
 }
 
