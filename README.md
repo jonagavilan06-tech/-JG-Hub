@@ -2,12 +2,13 @@
 
 Centro de control personal para Android, desarrollado con Kotlin, Jetpack Compose y Room.
 
-## Funciones implementadas en esta versión
+## Versión 0.2.0 — funciones implementadas
 
 - Panel principal con alta, edición y eliminación de proyectos.
 - Precarga local de los proyectos personales conocidos al iniciar por primera vez.
 - Registro de tareas con prioridad, estado y eliminación.
 - Registro de problemas con gravedad, solución y estado de resolución.
+- Notas/documentos de texto locales vinculables a proyectos, con edición y eliminación.
 - Historial técnico con dispositivo, comando, resultado, interpretación, conclusión y clasificación de evidencia.
 - Analizador local de APK: nombre, paquete, versión, SDK mínimo/objetivo, permisos, arquitecturas nativas y huella SHA-256 del certificado cuando Android la expone.
 - Evaluación preliminar de SDK y ABI para TV TOKYO (Android 7/API 24/armeabi-v7a) y Redmi 12C (Android 14/API 34/arm64-v8a y armeabi-v7a).
@@ -15,7 +16,7 @@ Centro de control personal para Android, desarrollado con Kotlin, Jetpack Compos
 - Generador de prompts técnicos a partir de la información que introduce el usuario.
 - Importación y análisis local de inventarios de paquetes pegados desde ADB.
 - Generación de comandos para instalación de APK individual o por lote desde Termux.
-- Copias de seguridad JSON para proyectos, tareas, problemas e historial técnico, con restauración transaccional.
+- Copias de seguridad JSON para proyectos, notas, tareas, problemas e historial técnico, con restauración transaccional.
 - Tema oscuro/claro persistente.
 - Base de datos local Room y migraciones versionadas.
 
@@ -26,6 +27,7 @@ Centro de control personal para Android, desarrollado con Kotlin, Jetpack Compos
 - JG Hub genera comandos ADB; no establece por sí misma una conexión ADB ni ejecuta comandos en la TV.
 - El generador de prompts no llama a modelos de IA ni transmite información.
 - Los datos permanecen en la base local de la aplicación. No se requieren cuentas ni servicios de pago.
+- Las notas son documentos de texto internos; todavía no se adjuntan ni se copian archivos externos.
 
 ## Dispositivos de referencia
 
