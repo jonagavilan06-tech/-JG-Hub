@@ -2,6 +2,7 @@ package com.jg.hub.core
 
 import org.jf.dexlib2.Opcodes
 import org.jf.dexlib2.dexbacked.DexBackedDexFile
+import org.jf.dexlib2.iface.instruction.OffsetInstruction
 import org.jf.dexlib2.iface.instruction.ReferenceInstruction
 import org.jf.dexlib2.iface.reference.MethodReference
 import org.jf.dexlib2.iface.reference.StringReference
@@ -21,6 +22,7 @@ data class ApkDexMethodCandidate(
     val instructionCount: Int,
     val stringClues: List<String>,
     val invokedMethods: List<String>,
+    val instructionPreview: List<String>,
     val matchReasons: List<String>
 )
 
@@ -47,7 +49,8 @@ object ApkDexStructureScanner {
     private const val MAX_INSTRUCTIONS = 2_000_000L
     private const val MAX_CANDIDATES = 250
     private const val MAX_CLUES_PER_METHOD = 8
-    private const val MAX_CALLS_PER_METHOD = 10
+    private const val MAX_CALLS_PER_METHOD = 16
+    private const val MAX_PREVIEW_INSTRUCTIONS = 120
     private const val MAX_TEXT_LENGTH = 180
 
     private val keywords = listOf(
@@ -126,7 +129,9 @@ object ApkDexStructureScanner {
                             var methodInstructions = 0
                             val stringClues = LinkedHashMap<String, String>()
                             val invokedMethods = LinkedHashMap<String, String>()
+                            val instructionPreview = ArrayList<String>(MAX_PREVIEW_INSTRUCTIONS)
                             val reasons = LinkedHashMap<String, String>()
+                            var codeAddress = 0
 
                             for (instruction in implementation.instructions) {
                                 instructionCount++
@@ -136,6 +141,28 @@ object ApkDexStructureScanner {
                                     break
                                 }
                                 val reference = (instruction as? ReferenceInstruction)?.reference
+                                if (instructionPreview.size < MAX_PREVIEW_INSTRUCTIONS) {
+                                    val referenceText = when (reference) {
+                                        is StringReference -> " string=\\"" + reference.string
+                                            .replace("\\n", "\\n")
+                                            .take(MAX_TEXT_LENGTH) + "\\""
+                                        is MethodReference -> {
+                                            val params = reference.parameterTypes.joinToString(
+                                                prefix = "(", postfix = ")"
+                                            ) { it.toString() }
+                                            " method=${reference.definingClass}->${reference.name}$params${reference.returnType}"
+                                        }
+                                        else -> ""
+                                    }
+                                    val branchText = (instruction as? OffsetInstruction)
+                                        ?.let { " target=${codeAddress + it.codeOffset}" }.orEmpty()
+                                    instructionPreview += "%04x: %s%s%s".format(
+                                        codeAddress,
+                                        instruction.opcode.name,
+                                        referenceText,
+                                        branchText
+                                    )
+                                }
                                 when (reference) {
                                     is StringReference -> {
                                         val value = reference.string
@@ -161,7 +188,7 @@ object ApkDexStructureScanner {
                                         val matched = keywords.filter { normalized.contains(it) }
                                         if (instruction.opcode.name.startsWith("invoke")) {
                                             invokeInstructionCount++
-                                            if (matched.isNotEmpty() && invokedMethods.size < MAX_CALLS_PER_METHOD) {
+                                            if (invokedMethods.size < MAX_CALLS_PER_METHOD) {
                                                 invokedMethods.putIfAbsent(target.take(MAX_TEXT_LENGTH), target.take(MAX_TEXT_LENGTH))
                                             }
                                         }
@@ -170,6 +197,7 @@ object ApkDexStructureScanner {
                                         }
                                     }
                                 }
+                                codeAddress += instruction.codeUnits
                             }
 
                             if (reasons.isNotEmpty()) {
@@ -190,6 +218,7 @@ object ApkDexStructureScanner {
                                             instructionCount = methodInstructions,
                                             stringClues = stringClues.values.toList(),
                                             invokedMethods = invokedMethods.values.toList(),
+                                            instructionPreview = instructionPreview.toList(),
                                             matchReasons = reasons.values.toList()
                                         )
                                     )

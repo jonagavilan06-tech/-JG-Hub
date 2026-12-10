@@ -463,6 +463,20 @@ fun ApkAnalyzerScreen(onBack: () -> Unit) {
                                             candidate.matchReasons.forEach { Text("Indicio: $it", style = MaterialTheme.typography.bodySmall) }
                                             candidate.stringClues.forEach { Text("Cadena: $it", style = MaterialTheme.typography.bodySmall) }
                                             candidate.invokedMethods.forEach { Text("Invoca: $it", style = MaterialTheme.typography.bodySmall) }
+                                            var previewExpanded by remember(candidate.dexFile + candidate.classDescriptor + candidate.methodName + candidate.signature) {
+                                                mutableStateOf(false)
+                                            }
+                                            TextButton(onClick = { previewExpanded = !previewExpanded }) {
+                                                Text(if (previewExpanded) "Ocultar instrucciones" else "Ver instrucciones DEX (${candidate.instructionPreview.size})")
+                                            }
+                                            if (previewExpanded) {
+                                                candidate.instructionPreview.forEach { line ->
+                                                    Text(line, style = MaterialTheme.typography.bodySmall)
+                                                }
+                                                if (candidate.instructionCount > candidate.instructionPreview.size) {
+                                                    Text("Vista limitada a los primeros ${candidate.instructionPreview.size} pasos del método.")
+                                                }
+                                            }
                                         }
                                     }
                                 }
