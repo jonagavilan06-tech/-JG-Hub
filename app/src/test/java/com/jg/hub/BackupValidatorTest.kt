@@ -86,6 +86,29 @@ class BackupValidatorTest {
         assertRejected(root, "referencia a proyecto")
     }
 
+    @Test
+    fun rejectsMissingProjectReferencesInAllLinkedCollections() {
+        val linkedCollections = listOf(
+            "tasks" to JSONObject().put("id", 1).put("title", "Tarea").put("projectId", 99),
+            "issues" to JSONObject().put("id", 2).put("title", "Problema").put("projectId", 99),
+            "technicalRecords" to JSONObject().put("id", 3).put("title", "Registro").put("projectId", 99),
+            "notes" to JSONObject().put("id", 4).put("title", "Nota").put("projectId", 99)
+        )
+
+        linkedCollections.forEach { (collection, item) ->
+            val root = validBackup()
+            root.getJSONArray(collection).put(item)
+            assertRejected(root, "referencia a proyecto")
+        }
+    }
+
+    @Test
+    fun rejectsNonObjectItemsInsideCollections() {
+        val root = validBackup()
+        root.getJSONArray("notes").put("nota inválida")
+        assertRejected(root, "Elemento inválido")
+    }
+
     private fun assertRejected(root: JSONObject, expectedMessage: String) {
         try {
             BackupValidator.validate(root)
