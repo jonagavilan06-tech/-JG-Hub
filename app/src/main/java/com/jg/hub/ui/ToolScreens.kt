@@ -291,20 +291,27 @@ fun TvToolsScreen(onBack: () -> Unit) {
         OutlinedTextField(port, { port = it }, label = { Text("Puerto ADB") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(packageName, { packageName = it }, label = { Text("Paquete (para consultar detalles)") }, modifier = Modifier.fillMaxWidth())
         Button(onClick = {
-            generated = "adb connect ${ip.trim()}:${port.trim()}"
+            val endpoint = AdbCommandBuilder.endpoint(ip, port)
+            generated = endpoint?.let { "adb connect $it" } ?: "IP o puerto inválido. Usa una IPv4 válida y un puerto entre 1 y 65535."
         }, modifier = Modifier.fillMaxWidth()) { Text("Generar conexión ADB") }
         Button(onClick = {
-            generated = "adb -s ${ip.trim()}:${port.trim()} shell pm list packages -3 -f"
+            val endpoint = AdbCommandBuilder.endpoint(ip, port)
+            generated = endpoint?.let { "adb -s $it shell pm list packages -3 -f" }
+                ?: "IP o puerto inválido. Usa una IPv4 válida y un puerto entre 1 y 65535."
         }, modifier = Modifier.fillMaxWidth()) { Text("Listar aplicaciones de usuario") }
         Button(onClick = {
-            generated = if (packageName.isBlank()) {
-                "Escribe primero el nombre del paquete."
-            } else {
-                "adb -s ${ip.trim()}:${port.trim()} shell dumpsys package ${packageName.trim()}"
+            val endpoint = AdbCommandBuilder.endpoint(ip, port)
+            val safePackage = AdbCommandBuilder.packageName(packageName)
+            generated = when {
+                endpoint == null -> "IP o puerto inválido."
+                safePackage == null -> "Nombre de paquete inválido. Ejemplo: com.android.settings"
+                else -> "adb -s $endpoint shell dumpsys package $safePackage"
             }
         }, modifier = Modifier.fillMaxWidth()) { Text("Consultar paquete") }
         Button(onClick = {
-            generated = "adb -s ${ip.trim()}:${port.trim()} install -r \"/ruta/al/archivo.apk\""
+            val endpoint = AdbCommandBuilder.endpoint(ip, port)
+            generated = endpoint?.let { "adb -s $it install -r \"/ruta/al/archivo.apk\"" }
+                ?: "IP o puerto inválido."
         }, modifier = Modifier.fillMaxWidth()) { Text("Plantilla de instalación APK") }
         if (generated.isNotBlank()) {
             Card(modifier = Modifier.fillMaxWidth()) {
