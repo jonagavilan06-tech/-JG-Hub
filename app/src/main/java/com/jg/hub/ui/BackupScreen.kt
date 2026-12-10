@@ -162,7 +162,7 @@ fun BackupScreen(database: HubDatabase, onBack: () -> Unit) {
     }
 }
 
-private suspend fun buildBackup(database: HubDatabase): String {
+private suspend fun buildBackup(database: HubDatabase): String = database.withTransaction {
     val projects = database.projectDao().observeAll().first()
     val tasks = database.taskDao().observeAll().first()
     val issues = database.foundIssueDao().observeAll().first()
@@ -216,7 +216,7 @@ private suspend fun buildBackup(database: HubDatabase): String {
                 .put("conclusion", r.conclusion).put("evidenceType", r.evidenceType).put("createdAt", r.createdAt))
         }
     })
-    return root.toString(2)
+    root.toString(2)
 }
 
 private const val MAX_BACKUP_BYTES = 25 * 1024 * 1024
