@@ -143,9 +143,10 @@ object ApkDexStructureScanner {
                                 val reference = (instruction as? ReferenceInstruction)?.reference
                                 if (instructionPreview.size < MAX_PREVIEW_INSTRUCTIONS) {
                                     val referenceText = when (reference) {
-                                        is StringReference -> " string=\\"" + reference.string
-                                            .replace("\\n", "\\n")
-                                            .take(MAX_TEXT_LENGTH) + "\\""
+                                        is StringReference -> " string=[" + reference.string
+                                            .replace("\n", " ")
+                                            .replace("\r", " ")
+                                            .take(MAX_TEXT_LENGTH) + "]"
                                         is MethodReference -> {
                                             val params = reference.parameterTypes.joinToString(
                                                 prefix = "(", postfix = ")"
