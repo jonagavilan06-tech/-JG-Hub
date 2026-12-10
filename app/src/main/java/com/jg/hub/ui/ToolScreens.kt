@@ -65,7 +65,10 @@ fun ToolHeader(title: String, onBack: () -> Unit) {
 @Composable
 fun TechnicalHistoryScreen(database: HubDatabase, onBack: () -> Unit) {
     val records by database.technicalRecordDao().observeAll().collectAsState(initial = emptyList())
+    val projects by database.projectDao().observeAll().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
+    var selectedProjectId by remember { mutableStateOf<Long?>(null) }
+    var projectMenuExpanded by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("Diagnóstico") }
     var device by remember { mutableStateOf("") }
@@ -81,6 +84,23 @@ fun TechnicalHistoryScreen(database: HubDatabase, onBack: () -> Unit) {
     ) {
         ToolHeader("Historial técnico", onBack)
         Text("Registra datos comprobados y separa hechos de hipótesis.")
+        Box {
+            Button(onClick = { projectMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(selectedProjectId?.let { id -> projects.firstOrNull { it.id == id }?.name } ?: "Sin proyecto asignado")
+            }
+            DropdownMenu(expanded = projectMenuExpanded, onDismissRequest = { projectMenuExpanded = false }) {
+                DropdownMenuItem(text = { Text("Sin proyecto") }, onClick = {
+                    selectedProjectId = null
+                    projectMenuExpanded = false
+                })
+                projects.forEach { project ->
+                    DropdownMenuItem(text = { Text(project.name) }, onClick = {
+                        selectedProjectId = project.id
+                        projectMenuExpanded = false
+                    })
+                }
+            }
+        }
         OutlinedTextField(category, { category = it }, label = { Text("Categoría") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(title, { title = it }, label = { Text("Título del registro") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(device, { device = it }, label = { Text("Dispositivo") }, modifier = Modifier.fillMaxWidth())
@@ -95,6 +115,7 @@ fun TechnicalHistoryScreen(database: HubDatabase, onBack: () -> Unit) {
                 scope.launch {
                     database.technicalRecordDao().insert(
                         TechnicalRecordEntity(
+                            projectId = selectedProjectId,
                             category = category.trim(),
                             title = title.trim(),
                             device = device.trim(),
@@ -122,6 +143,7 @@ fun TechnicalHistoryScreen(database: HubDatabase, onBack: () -> Unit) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(record.title, style = MaterialTheme.typography.titleMedium)
                     Text("${record.category} · ${record.evidenceType}")
+                    projects.firstOrNull { it.id == record.projectId }?.let { Text("Proyecto: ${it.name}") }
                     Text(SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date(record.createdAt)), style = MaterialTheme.typography.labelSmall)
                     if (record.device.isNotBlank()) Text("Dispositivo: ${record.device}")
                     Text("Resultado: ${record.result}")
